@@ -143,7 +143,60 @@ test("every rule kind, with the exams' own worked examples", () => {
   assert.equal(j.speed, 37.2); assert.equal(j.passed, true); assert.equal(j.pct, 2.16); assert.equal(j.working[4], 'Limit: 3% of the words');
   j = judge(sc, 10, { strokes: 1900, full: 14, words: 370 });
   assert.equal(j.passed, false); assert.ok(j.speed >= 35, 'fast enough, but over 3%');
-  for (const k of X.RULE_KINDS) assert.ok(['errorPct', 'kdph', 'net', 'forgiven', 'penalty', 'freeErrors', 'errorPctNet'].includes(k));
+  assert.deepEqual(X.RULE_KINDS, ['errorPct', 'kdph', 'net', 'forgiven', 'penalty', 'freeErrors', 'errorPctNet', 'clean']);
+});
+
+test('two words the wrong way round are one half mistake, and a path cannot claim a swap that was not typed', () => {
+  const w = X.words('We must work hard every day and keep the records in order');
+  let r = X.mark(w, X.words('We must hard work every day and keep the records in order'), { optimal: true });
+  assert.deepEqual([r.full, r.half], [0, 1]); assert.equal(r.list[0].kind, 'order'); assert.equal(r.path, 'MMTMMMMMMMM');
+  assert.deepEqual(X.mark(w, X.words('We must hard work every day and keep the records in order'), {}).list.map((x) => x.kind), ['order'], 'the quick path finds it too');
+  // the same word twice is not a swap
+  r = X.mark(X.words('the the end'), X.words('the the end'), { optimal: true });
+  assert.equal(r.full + r.half, 0);
+  // a path that says "swapped" over two words that were simply wrong is refused
+  const typed = X.words('We must play games every day and keep the records in order');
+  assert.equal(X.replay(w, typed, 'MMTMMMMMMMM'), null);
+  assert.equal(X.mark(w, typed, { path: 'MMTMMMMMMMM' }).full, 2);
+  // in a real test: swap two words of an SSC passage
+  const s1 = W('ssc-typing', 's1').slice(0, 30); [s1[10], s1[11]] = [s1[11], s1[10]];
+  r = X.score('ssc-typing', 's1', s1.join(' '), 60);
+  assert.equal(r.full, 0); assert.equal(r.half, 1); assert.equal(r.list[0].kind, 'order');
+});
+
+test('paragraphs: each one begun on a new line with Tab, in passages that have them', () => {
+  const p = text('drill', 'dr4'), paras = p.split('\n');
+  assert.equal(paras.length, 3);
+  const half = (typed) => { const r = X.score('drill', 'dr4', typed, 120); return [r.full, r.half, r.list.map((x) => x.got)]; };
+  assert.deepEqual(half('\t' + paras.join('\n\t')), [0, 0, []]);
+  assert.deepEqual(half('\t' + paras.join('\r\n\t')), [0, 0, []], 'Windows line ends too');
+  assert.deepEqual(half('    ' + paras.join('\n    ')), [0, 3, ['begun with spaces', 'begun with spaces', 'begun with spaces']]);
+  assert.deepEqual(half(paras.join(' ')), [0, 3, ['not indented', 'on the same line', 'on the same line']]);
+  assert.deepEqual(half(paras.join('\n\t')), [0, 1, ['not indented']], 'the first paragraph too');
+  // a new line where the passage has none
+  const extra = '\t' + paras[0].replace('Each letter', '\n\tEach letter') + '\n\t' + paras.slice(1).join('\n\t');
+  assert.deepEqual(half(extra), [0, 1, ['(new paragraph) Each']]);
+  // a paragraph's first word left out: one full mistake, and the paragraph still counts where it begins
+  const skipped = '\t' + paras[0] + '\n\t' + paras[1].replace(/^When /, '') + '\n\t' + paras[2];
+  assert.deepEqual(half(skipped).slice(0, 2), [1, 0]);
+  // passages without paragraphs: a new line is just a space between words, as before
+  const r = X.score('ssc-typing', 's1', text('ssc-typing', 's1').replace(/\. /g, '.\n'), 500);
+  assert.equal(r.half, 0);
+  assert.ok(X.MISTAKES.paragraph.weight === 'half' && X.MISTAKES.order.weight === 'half' && X.MISTAKES.wrong.weight === 'full');
+});
+
+test('drills: short, marked like a test, never saved and never set for a batch', async () => {
+  assert.equal(X.isTest('drill'), false); assert.ok(X.passages('drill').length >= 6);
+  for (const d of X.passages('drill')) {
+    assert.ok(d.title && d.trains && /^[\x20-\x7e\n]*$/.test(d.text), d.id);
+    assert.ok(X.words(d.text).length >= 60 && X.words(d.text).length <= 110, d.id);
+  }
+  const clean = X.score('drill', 'dr1', text('drill', 'dr1'), 150);
+  assert.equal(clean.passed, true); assert.equal(X.verdict(clean).text, 'A clean run: no mistakes.');
+  const slips = X.score('drill', 'dr1', text('drill', 'dr1').replace('ten. The', 'ten.The').replace('aloud;', 'aloud'), 150);
+  assert.equal(slips.half, 2); assert.match(X.verdict(slips).text, /^1 mistake: 0 full and 2 half/);
+  const r = await save(asha.learner, attempt('drill', 'dr1', text('drill', 'dr1'), 150));
+  assert.equal(r.status, 400); assert.equal(r.body.error.fields.mode, 'Unknown test.');
 });
 
 test('a path from the browser is checked step by step and cannot hide a mistake', () => {
@@ -355,6 +408,8 @@ test('pages: exam practice, verify (not indexed), your certificates', async () =
   // the category for the pass line, every one of them, and the working under a result
   for (const c of X.CATEGORIES) assert.ok(r.text.includes(`<option value="${c.id}">`), c.id);
   assert.match(r.text, /TypeCraft never stores it/); assert.ok(r.text.includes('id="exWorking"'));
+  for (const d of X.passages('drill')) assert.ok(r.text.includes(`data-start="drill" data-passage="${d.id}"`), d.id);
+  assert.ok(r.text.includes('id="exTabNote"'));
   r = await anyone('GET', '/verify');
   assert.equal(r.status, 200); assert.match(r.text, /<meta name="robots" content="noindex/);
   r = await anyone('GET', '/verify/ABCD-EFGH-JKLM');

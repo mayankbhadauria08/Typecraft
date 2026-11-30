@@ -61,6 +61,8 @@ test('scheduling: staff of the batch only, checked on the server; students see i
   assert.equal(r.status, 400); assert.match(r.body.error.fields.time, /passed/);
   r = await s.teacher.learner('POST', s.url, { mode: 'ssc-typing', passageId: 'd1', day: later.day, time: later.time, windowMinutes: 60 });
   assert.equal(r.status, 400); assert.ok(r.body.error.fields.passageId, "a data entry passage isn't an SSC typing passage");
+  r = await s.teacher.learner('POST', s.url, { mode: 'drill', passageId: 'dr1', day: later.day, time: later.time, windowMinutes: 60 });
+  assert.equal(r.status, 400); assert.equal(r.body.error.fields.mode, 'Choose a test.', 'drills are not tests');
   r = await s.teacher.learner('POST', s.url, { mode: 'ssc-typing', passageId: '', day: later.day, time: later.time, windowMinutes: 60, note: 'Like the real CHSL skill test' });
   assert.equal(r.status, 201, JSON.stringify(r.body));
   assert.equal(r.body.test.state, 'upcoming'); assert.ok(X.passage('ssc-typing', r.body.test.passageId), 'a passage is picked');

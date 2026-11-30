@@ -55,6 +55,12 @@ export default `
       <p class="muted">SSC allows more mistakes for every category but unreserved, so your category sets your pass line. It stays in this browser, and TypeCraft never stores it.</p>
     </div>
     <div class="ex-cards">${X.ORDER.map((id) => card(X.MODES[id])).join('')}</div>
+    <div class="ex-drills" aria-labelledby="ex-drills-h">
+      <h2 id="ex-drills-h">Drills: the rules that cost marks</h2>
+      <p class="muted">Three minutes each, on one rule at a time: the small slips that become half mistakes add up fast. Drills are free and never saved.</p>
+      <div class="ex-drill-list">${X.passages('drill').map((d) => `<button type="button" class="ex-drill" data-start="drill" data-passage="${esc(d.id)}">
+        <span class="ex-drill-name">${esc(d.title)}</span><span class="muted">${esc(d.trains.charAt(0).toUpperCase() + d.trains.slice(1))}</span></button>`).join('')}</div>
+    </div>
   </section>
 
   <section class="ex-test" id="exTest" hidden aria-labelledby="exTestName">
@@ -74,7 +80,8 @@ export default `
       </div>
       <div class="ex-pane">
         <div class="ex-pane-head"><label class="stat-label" for="exInput">Type here</label><span class="muted" id="exStartHint">The clock starts on your first key.</span></div>
-        <textarea class="ex-input" id="exInput" rows="10" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"></textarea>
+        <textarea class="ex-input" id="exInput" rows="10" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-describedby="exTabNote"></textarea>
+        <p class="muted ex-keys" id="exTabNote" hidden>Begin each paragraph, the first one too, on a new line with the Tab key, as in the exam. To leave the box with the keyboard, press Esc, then Tab.</p>
         <p class="muted ex-keys" id="exKeysNote" aria-live="polite"></p>
       </div>
     </div>
@@ -102,7 +109,7 @@ export default `
     <div class="prose">
       <h2 id="ex-how-h">How the marks are worked out</h2>
       <p><b>Full mistake:</b> a word left out, a wrong or misspelt word, or an extra word. A word counts one full mistake at most.</p>
-      <p><b>Half mistake:</b> the right word with wrong capitals or punctuation, two words run together without a space, or a space inside a word.</p>
+      <p><b>Half mistake:</b> the right word with wrong capitals or punctuation, two words run together without a space, a space inside a word, two words typed the wrong way round, or a paragraph not begun on a new line with the Tab key.</p>
       <p><b>Gross speed</b> is every key depression typed, divided by five, per minute. <b>Net speed</b> takes away one word a minute for each mistake. <b>Correct key depressions</b> are the letters and spaces of the words typed exactly right.</p>
       <p><b>Passing</b> follows each exam's own rule. The SSC tests need enough key depressions in the time, with mistakes as a share of the words within a limit: for CHSL 2025 that was 7% for unreserved candidates and 10% for every other category in the typing test, and 5% and 7% in the data entry test. CPCT needs 30 net words a minute over the full 15 minutes. Every result shows how it was worked out.</p>
       <p>Your typing is lined up with the passage first, so one skipped word does not make every word after it wrong. What is left of the passage when time runs out does not count against you.</p>

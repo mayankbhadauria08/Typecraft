@@ -39,14 +39,22 @@
     lastPassage[mode] = p.id;
     return p;
   }
+  const isDrill = () => M && M.id === 'drill';
+  /** Paragraphs matter (and Tab starts one) when the test marks them and the passage has them. */
+  const hasParas = () => !!(M && M.paragraphs && P && /\n/.test(P.text));
   function begin(mode, passageId) {
     M = X.MODES[mode]; P = (passageId && X.passage(mode, passageId)) || pickPassage(mode); want = X.words(P.text);
     started = 0; finished = false; clearInterval(timer); timer = 0;
-    $('exTestName').textContent = M.name;
+    $('exTestName').textContent = isDrill() ? 'Drill: ' + P.title : M.name;
     $('exTestRules').textContent = M.minutes + ' minutes. ' + (M.backspace ? 'Backspace works.' : 'Backspace is turned off.') +
-      (M.wordLimit ? ' You can type as many words as the passage has.' : '') + ' Goal: ' + X.goalText(M.id, category) + '.';
-    $('exPassageTitle').textContent = P.title;
-    $('exPassage').textContent = P.text;
+      (M.wordLimit ? ' You can type as many words as the passage has.' : '') +
+      (isDrill() ? ' It trains ' + P.trains + '. Drills are not saved.' : ' Goal: ' + X.goalText(M.id, category) + '.');
+    $('exPassageTitle').textContent = isDrill() ? '' : P.title;
+    // a new line in the passage starts a paragraph: shown indented, where the Tab key goes
+    if (/\n/.test(P.text)) K.mount($('exPassage'), P.text.split('\n').map((t) => h('p', { text: t })));
+    else $('exPassage').textContent = P.text;
+    $('exPassage').classList.toggle('ex-paras', /\n/.test(P.text));
+    $('exTabNote').hidden = !hasParas();
     $('exPassage').scrollTop = 0;
     $('exWordsWrap').hidden = !M.wordLimit;
     $('exStartHint').hidden = false;
@@ -63,7 +71,7 @@
     test.hidden = true; result.hidden = true; choose.hidden = false; intro.hidden = false;
     window.scrollTo({ top: 0 });
   }
-  choose.addEventListener('click', (e) => { const b = e.target.closest('[data-start]'); if (b) begin(b.getAttribute('data-start')); });
+  choose.addEventListener('click', (e) => { const b = e.target.closest('[data-start]'); if (b) begin(b.getAttribute('data-start'), b.getAttribute('data-passage')); });
 
   /* ---------- the clock ---------- */
   const limit = () => M.minutes * 60;
@@ -93,6 +101,19 @@
       const before = input.value.slice(0, input.selectionStart);
       if (X.words(before).length >= want.length && /\S$/.test(before)) { e.preventDefault(); note("You've typed as many words as the passage has. Correct mistakes, or submit."); }
     }
+  });
+  // Tab starts a paragraph, as in the exam; Esc then Tab leaves the box (so the keyboard never gets stuck)
+  let escaped = false;
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') { escaped = true; return; }
+    if (e.key === 'Tab' && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey && hasParas() && !finished && !escaped) {
+      e.preventDefault();
+      if (!M.backspace) input.setSelectionRange(input.value.length, input.value.length);
+      input.setRangeText('\t', input.selectionStart, input.selectionEnd, 'end');
+      input.dispatchEvent(new Event('input'));
+      return;
+    }
+    escaped = false;
   });
   input.addEventListener('keydown', (e) => {
     if (!M || M.backspace) return;
@@ -137,6 +158,7 @@
     if (R.kind === 'errorPct') return [tile('Key depressions', fmt(r.strokes), fmt(R.strokes) + ' needed in ' + M.minutes + ' minutes'), mk, net, gross];
     if (R.kind === 'kdph') return [tile('Correct key depressions', fmt(r.correctStrokes), fmt(R.correctStrokes) + ' needed'), tile('Per hour', fmt(r.kdph), 'correct key depressions'), mk, gross];
     if (R.kind === 'net') return [tile('Net speed', fmt(r.netWpm, 1), fmt(R.wpm) + ' needed'), gross, mk, used];
+    if (R.kind === 'clean') return [mk, tile('Words typed', fmt(r.words), 'of ' + fmt(r.passageWords) + ' in the drill'), gross, used];
     // the exams that take words off for mistakes: their own speed first
     return [tile('Speed after mistakes', fmt(j.speed, 1), fmt(R.wpm) + ' needed, worked out the exam\'s way'), mk, gross, j.marks !== null && j.marks !== undefined ? tile('Marks', fmt(j.marks), 'out of ' + R.marks[0][1]) : used];
   }
@@ -145,19 +167,24 @@
     $('exWorkingWrap').hidden = !lines.length;
     K.mount($('exWorking'), lines.length ? h('ol', { class: 'ex-working' }, lines.map((l) => h('li', { text: l }))) : null);
   }
-  const KIND = { wrong: 'Wrong word', missing: 'Left out', extra: 'Extra word', case: 'Capitals', punct: 'Punctuation', space: 'Spacing' };
+  /** Each mistake with its kind, full or half, and the rule it breaks; first, which kinds cost the most. */
   function mistakes(r) {
     const list = r.list || [];
     $('exMistakesSum').textContent = 'The mistakes, word by word (' + list.length + ')';
-    $('exMistakesWrap').open = false;
+    $('exMistakesWrap').open = isDrill() && list.length > 0;
     $('exMistakesWrap').hidden = !list.length;   // the figures already say there were none
-    K.mount($('exMistakes'), list.length ? K.table([
-      { label: 'Word', num: true, value: (x) => fmt(x.at + 1) },
-      { label: 'Mistake', value: (x) => h('span', { class: 'badge ' + (x.kind === 'wrong' || x.kind === 'missing' || x.kind === 'extra' ? 'badge-bad' : 'badge-warn'), text: KIND[x.kind] + (x.kind === 'wrong' || x.kind === 'missing' || x.kind === 'extra' ? ' (full)' : ' (half)') }) },
-      { label: 'Passage', value: (x) => h('span', { class: 'mono', text: x.want || '—' }) },
-      { label: 'You typed', value: (x) => h('span', { class: 'mono', text: x.got || '—' }) },
-    ], list.slice(0, 80), { caption: 'Mistakes' }) : null,
-    list.length > 80 ? h('p', { class: 'muted', text: 'The first 80 are shown.' }) : null);
+    const by = {};
+    list.forEach((x) => { by[x.kind] = (by[x.kind] || 0) + 1; });
+    const worst = Object.keys(by).sort((a, b) => by[b] - by[a]).map((k) => `${X.MISTAKES[k].name.toLowerCase()} ${by[k]} (${X.MISTAKES[k].weight})`);
+    K.mount($('exMistakes'), list.length ? h('p', { class: 'muted', text: 'By kind: ' + worst.join(', ') + '.' }) : null,
+      list.length ? K.table([
+        { label: 'Word', num: true, value: (x) => fmt(x.at + 1) },
+        { label: 'Mistake', value: (x) => h('span', { class: 'badge ' + (X.MISTAKES[x.kind].weight === 'full' ? 'badge-bad' : 'badge-warn'), text: X.MISTAKES[x.kind].name + ' (' + X.MISTAKES[x.kind].weight + ')' }) },
+        { label: 'Passage', value: (x) => h('span', { class: 'mono', text: x.want || '—' }) },
+        { label: 'You typed', value: (x) => h('span', { class: 'mono', text: x.got || '—' }) },
+        { label: 'The rule', value: (x) => h('span', { class: 'ex-rule', text: X.MISTAKES[x.kind].rule }) },
+      ], list.slice(0, 80), { caption: 'Mistakes' }) : null,
+      list.length > 80 ? h('p', { class: 'muted', text: 'The first 80 are shown.' }) : null);
   }
   function verdictBox(v) {
     const box = $('exVerdict');
@@ -176,7 +203,7 @@
     batchRun = false; // "Take it again" afterwards is practice
     test.hidden = true; result.hidden = false;
     if (!r.ok) { verdictBox({ passed: false, text: r.message }); K.mount($('exStats')); K.mount($('exSave')); K.mount($('exCert')); $('exWorkingWrap').hidden = true; return; }
-    $('exResultH').textContent = M.name + ': your result';
+    $('exResultH').textContent = (isDrill() ? 'Drill: ' + P.title : M.name) + ': your result';
     verdictBox(X.verdict(r));
     K.mount($('exStats'), stats(r));
     working(r);
@@ -196,6 +223,7 @@
     not_started: 'Start the test from the box at the top to take part; this result is saved as practice.', other_test: 'This was another passage, so it is saved as practice.',
     cancelled: 'Your teacher cancelled the test; this result is saved as practice.', not_yours: "You're not in this test's batch; this result is saved as practice." };
   async function save(r, typed, forBatch) {
+    if (isDrill()) return saveNote("Drills aren't saved: take one as often as you like.");
     if (!r.typedWords || r.seconds < 10) return saveNote('Type for longer to get a result worth saving.', forBatch ? ' Nothing was sent to your teacher.' : '');
     await mePromise;
     if (!me || !me.user) return saveNote('Want to keep your results and get a certificate when you meet the goal? ', h('a', { href: '/signup?next=%2Fexam-practice', text: 'Create a free account' }), '.');
@@ -316,7 +344,8 @@
     K.mount(box, h('div', { class: 'card ex-batch-card' }, head, body));
   }
 
-  $('exAgain').addEventListener('click', () => begin(M.id));
+  // a drill again is the same drill; a test again is another passage
+  $('exAgain').addEventListener('click', () => (isDrill() ? begin(M.id, P.id) : begin(M.id)));
   $('exOther').addEventListener('click', backToChoice);
   history();
   batchTest();

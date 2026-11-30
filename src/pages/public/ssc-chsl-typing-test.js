@@ -79,7 +79,8 @@ export default `
         <li>${icon('check')}<span>10 minutes, with a passage of about 1,800 key depressions on screen.</span></li>
         <li>${icon('check')}<span>Backspace works, and you can't type more words than the passage has.</span></li>
         <li>${icon('check')}<span>Marked with full and half mistakes, gross and net speed. It passes you at 1,750 key depressions with mistakes within your category's limit: 7% of the words unreserved, 10% for others (CHSL 2025).</span></li>
-        <li>${icon('info')}<span>English only for now. Two swapped words count as two mistakes here, where SSC counts a half mistake.</span></li>
+        <li>${icon('check')}<span>Two swapped words are one half mistake, and every mistake is listed with the rule it breaks.</span></li>
+        <li>${icon('info')}<span>English only for now.</span></li>
         <li>${icon('info')}<span>On your own computer and keyboard, with passages written by TypeCraft.</span></li>
       </ul>
       <div class="actions" style="margin-top:16px"><a class="btn btn-primary btn-sm" href="/exam-practice?test=ssc-typing">${icon('play')} Start the practice test</a></div>

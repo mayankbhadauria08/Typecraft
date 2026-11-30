@@ -88,7 +88,7 @@ export async function postTest(request, env, ctx, params) {
   return later(async () => {
     if (batch.archived_at) throw new HttpError(409, 'archived', 'This batch is archived. Bring it back to schedule a test.');
     const fields = {};
-    const M = X.MODES[body.mode];
+    const M = X.isTest(body.mode) ? X.MODES[body.mode] : null;
     if (!M) fields.mode = 'Choose a test.';
     let passageId = typeof body.passageId === 'string' ? body.passageId : '';
     if (M) {

@@ -175,7 +175,7 @@ export async function postAssignment(request, env, ctx, params) {
     const kind = body.kind === 'lesson' || body.kind === 'exam' ? body.kind : null;
     if (!kind) fields.kind = 'Choose a lesson or an exam practice test.';
     else if (kind === 'lesson' && !META.BY_ID[body.ref]) fields.ref = 'Choose a lesson.';
-    else if (kind === 'exam' && !X.MODES[body.ref]) fields.ref = 'Choose a test.';
+    else if (kind === 'exam' && !X.isTest(body.ref)) fields.ref = 'Choose a test.';
     if (!isDay(body.dueDay) || body.dueDay < istDay()) fields.dueDay = 'Choose today or a later day.';
     const note = typeof body.note === 'string' ? body.note.trim().slice(0, 201) : '';
     if (note.length > 200) fields.note = 'Keep the note under 200 characters.';
