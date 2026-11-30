@@ -68,7 +68,8 @@ test('marking: goals, verdicts and refused input', () => {
   // SSC typing: enough typed but too many mistakes
   const many = X.words(text('ssc-typing', 's2')).map((x, i) => (i % 12 === 0 ? x + 'q' : x)).join(' ');
   r = X.score('ssc-typing', 's2', many, 590);
-  assert.ok(r.strokes >= 1750); assert.equal(r.passed, false); assert.match(X.verdict(r).text, /Aim for 5% or less/);
+  assert.ok(r.strokes >= 1750 && r.mistakesPct > 7); assert.equal(r.passed, false);
+  assert.match(X.verdict(r).text, /mistakes were 8\.\d\d% of the words\. The limit for UR candidates is 7%/);
   // CPCT: fast but stopped early does not pass
   r = X.score('cpct', 'c2', X.words(text('cpct', 'c2')).slice(0, 150).join(' '), 180);
   assert.ok(r.netWpm >= 30); assert.equal(r.passed, false); assert.match(X.verdict(r).text, /stopped early/);
@@ -80,6 +81,69 @@ test('marking: goals, verdicts and refused input', () => {
   assert.equal(X.score('ssc-typing', 's1', 'The ₹', 10).field, 'typed');
   assert.equal(X.score('ssc-typing', 's1', 'The', 700).field, 'seconds');
   assert.equal(X.score('ssc-typing', 's1', 'x'.repeat(30001), 60).field, 'typed');
+  assert.equal(X.score('ssc-typing', 's1', 'The', 10, { category: 'general' }).field, 'category');
+});
+
+test('pass lines by category: SSC allows more mistakes for every category but unreserved', () => {
+  // about one word in 13 misspelt: 7 to 8% mistakes
+  const typed = X.words(text('ssc-typing', 's1')).map((x, i) => (i % 13 === 0 ? x + 'q' : x)).join(' ');
+  const ur = X.score('ssc-typing', 's1', typed, 590, { category: 'ur' });
+  assert.ok(ur.mistakesPct > 7 && ur.mistakesPct <= 10, String(ur.mistakesPct));
+  assert.equal(ur.passed, false); assert.equal(ur.passedGeneral, false);
+  for (const c of ['obc', 'ews', 'sc', 'st', 'pwbd', 'esm']) {
+    const r = X.score('ssc-typing', 's1', typed, 590, { category: c });
+    assert.equal(r.passed, true, c); assert.equal(r.passedGeneral, false, c);
+    assert.equal(r.exam.limitPct, 10); assert.equal(r.exam.generalLimitPct, 7);
+  }
+  const obc = X.score('ssc-typing', 's1', typed, 590, { category: 'obc' });
+  assert.match(X.verdict(obc).text, /the limit for OBC candidates is 10%\)\. For unreserved candidates the limit is 7%\./);
+  assert.deepEqual(obc.exam.working.slice(1), [`Mistakes: ${obc.full} full + 0 half ÷ 2 = ${obc.full}`,
+    `Mistakes % = ${obc.full} × 100 ÷ ${obc.words} words of the passage reached = ${obc.mistakesPct}%`, 'Limit for OBC candidates: 10% of the words (unreserved: 7%)']);
+  // no category means unreserved, the general limit
+  assert.equal(X.score('ssc-typing', 's1', typed, 590).passed, false);
+  // data entry: enough correct key depressions, but the mistakes decide (5% unreserved, 7% others)
+  const dest = X.words(text('ssc-dest', 'd1')).map((x, i) => (i % 16 === 0 ? x + 'q' : x)).join(' ');
+  const d = X.score('ssc-dest', 'd1', dest, 900);
+  assert.ok(d.correctStrokes >= 2000 && d.mistakesPct > 5 && d.mistakesPct <= 7, `${d.correctStrokes} ${d.mistakesPct}`);
+  assert.equal(d.passed, false); assert.match(X.verdict(d).text, /Enough correct key depressions, but mistakes were/);
+  assert.equal(X.score('ssc-dest', 'd1', dest, 900, { category: 'st' }).passed, true);
+  // CPCT has no category limits
+  assert.equal(X.usesCategory('cpct'), false); assert.equal(X.usesCategory('ssc-typing'), true);
+  const c = X.words(text('cpct', 'c1')).slice(0, 600).join(' ');
+  assert.equal(X.score('cpct', 'c1', c, 900, { category: 'sc' }).passed, X.score('cpct', 'c1', c, 900).passed);
+});
+
+test("every rule kind, with the exams' own worked examples", () => {
+  const judge = (rule, minutes, n, category) => {
+    X.MODES.__t = { id: '__t', name: 'Test', minutes, rule };
+    try { return X.judge('__t', { correctStrokes: 0, half: 0, seconds: minutes * 60, ...n }, category); } finally { delete X.MODES.__t; }
+  };
+  // RRB NTPC (CBTST notice): 400 words with 10 mistakes left after the 5% forgiven: (400 - 10 x 10) / 10 = 30 wpm
+  let j = judge({ kind: 'forgiven', wpm: 30, forgivePct: 5, perMistake: 10 }, 10, { strokes: 2000, full: 30, words: 400 });
+  assert.equal(j.speed, 30); assert.equal(j.passed, true);
+  assert.deepEqual(j.working, ['Words: 2,000 key depressions ÷ 5 = 400 whole words', 'Mistakes: 30 full + 0 half ÷ 2 = 30', 'Forgiven: 5% of 400 words = 20 mistakes',
+    'Mistakes counted: 30 − 20 = 10', 'Speed: (400 − 10 × 10) ÷ 10 minutes = 30 wpm (30 needed)']);
+  j = judge({ kind: 'forgiven', wpm: 30, forgivePct: 5, perMistake: 10 }, 10, { strokes: 1700, full: 6, half: 4, words: 340 });
+  assert.equal(j.speed, 34); assert.match(j.working[3], /\(none\)/, 'fewer mistakes than forgiven: none counted');
+  // DDA JSA (corrected instructions): 1,850 key depressions and 5 mistakes: (370 - 50) / 10 = 32 wpm, not 35
+  j = judge({ kind: 'penalty', wpm: 35, perMistake: 10 }, 10, { strokes: 1850, full: 5, words: 370 });
+  assert.equal(j.speed, 32); assert.equal(j.passed, false); assert.equal(j.marks, null);
+  // Delhi Police HCM (addendum): 2,000 strokes, 10 mistakes: 40 - 10 = 30 wpm, 10 marks of 25; whole words only
+  const marks = [[51, 25], [46, 21], [41, 18], [36, 15], [31, 12], [30, 10]];
+  j = judge({ kind: 'penalty', wpm: 30, perMistake: 10, marks }, 10, { strokes: 2000, full: 10, words: 400 });
+  assert.equal(j.speed, 30); assert.equal(j.marks, 10); assert.equal(j.working[3], 'Marks: 10 out of 25');
+  assert.equal(judge({ kind: 'penalty', wpm: 30, perMistake: 10, marks }, 10, { strokes: 2304, full: 6, words: 460 }).marks, 15, '(460 - 60) / 10 = 40 wpm: 15 marks');
+  assert.equal(judge({ kind: 'penalty', wpm: 30, perMistake: 10, marks }, 10, { strokes: 1994, full: 10, words: 400 }).passed, false, '398 whole words: 29.8 wpm');
+  // UPSSSC: 5 mistakes forgiven, then 5 words each: 825 key depressions = 165 words, 11 mistakes: (165 - 30) / 5 = 27 wpm
+  j = judge({ kind: 'freeErrors', wpm: 30, free: 5, perMistake: 5 }, 5, { strokes: 825, full: 9, half: 4, words: 165 });
+  assert.equal(j.speed, 27); assert.equal(j.passed, false); assert.equal(j.working[2], 'Mistakes after the first 5: 6 × 5 words = 30 words off');
+  // Supreme Court JCA: 35 wpm after deducting mistakes, and mistakes up to 3%
+  const sc = { kind: 'errorPctNet', wpm: 35, limits: { general: 3, others: 3 } };
+  j = judge(sc, 10, { strokes: 1900, full: 8, words: 370 });
+  assert.equal(j.speed, 37.2); assert.equal(j.passed, true); assert.equal(j.pct, 2.16); assert.equal(j.working[4], 'Limit: 3% of the words');
+  j = judge(sc, 10, { strokes: 1900, full: 14, words: 370 });
+  assert.equal(j.passed, false); assert.ok(j.speed >= 35, 'fast enough, but over 3%');
+  for (const k of X.RULE_KINDS) assert.ok(['errorPct', 'kdph', 'net', 'forgiven', 'penalty', 'freeErrors', 'errorPctNet'].includes(k));
 });
 
 test('a path from the browser is checked step by step and cannot hide a mistake', () => {
@@ -190,6 +254,57 @@ test('certificates: a code for a passed test, codes for course certificates, sha
   await K.run("UPDATE users SET account_status = 'active' WHERE id = ?1", asha.id);
 });
 
+test('a category sets the learner\'s own pass line; the general pass is kept apart, and the category is never stored', async () => {
+  const typed = X.words(text('ssc-typing', 's4')).map((x, i) => (i % 13 === 0 ? x + 'q' : x)).join(' ');
+  assert.equal((await save(ravi.learner, attempt('ssc-typing', 's4', typed, 590, { category: 'other' }))).body.error.fields.category, 'Choose a category from the list.');
+  const body = attempt('ssc-typing', 's4', typed, 590, { category: 'obc' });
+  let r = await save(ravi.learner, body);
+  assert.equal(r.status, 201, JSON.stringify(r.body));
+  assert.equal(r.body.result.passed, true); assert.equal(r.body.result.passedGeneral, false); assert.equal(r.body.categoryIgnored, undefined);
+  assert.match(r.body.verdict.text, /the limit for OBC candidates is 10%/);
+  assert.equal(r.body.result.figure.label, 'Key depressions'); assert.match(r.body.result.figure.text, /^1,\d{3} key depressions$/);
+  const row = await K.one('SELECT * FROM exam_results WHERE id = ?1', body.id);
+  assert.equal(row.passed, 0, 'exam_results.passed is the pass at the general limit');
+  assert.equal((await K.one('SELECT passed_own FROM exam_result_marks WHERE result_id = ?1', body.id)).passed_own, 1);
+  const stored = JSON.stringify([row, await K.many('SELECT * FROM exam_result_marks')]);
+  assert.ok(!/obc/i.test(stored), 'the category is not stored');
+  // the learner's own list and certificate use their own pass
+  const mine = (await ravi.learner('GET', '/api/exams/results')).body;
+  const saved = mine.results.find((x) => x.id === body.id);
+  assert.equal(saved.passed, true); assert.equal(saved.passedGeneral, false); assert.equal(mine.best['ssc-typing'].passed, 1);
+  r = await ravi.learner('POST', `/api/exams/results/${body.id}/certificate`, {});
+  assert.equal(r.status, 200);
+  const check = await K.client()('GET', `/api/certificates/${r.body.code}`);
+  assert.equal(check.status, 200); assert.ok(!/obc|categor/i.test(check.text), 'a certificate never shows a category');
+  // in the data export
+  assert.equal((await ravi.learner('GET', '/api/user/export')).body.exam_result_marks.length, 1);
+  await K.run('DELETE FROM certificate_codes WHERE user_id = ?1', ravi.id);
+  await K.run('DELETE FROM exam_results WHERE user_id = ?1', ravi.id);
+  assert.equal((await K.one('SELECT COUNT(*) AS n FROM exam_result_marks WHERE result_id = ?1', body.id)).n, 0, 'removed with the result');
+});
+
+test('before migration 0018: results are marked at the general limit, and the page is told the category was not used', async () => {
+  const env = makeEnv({ OWNER_EMAILS: OWNER, SITE_URL: 'https://typecraft.test' });
+  const S2 = { env, srv: await startServer(env, 8787) }; S2.base = `http://localhost:${S2.srv.port}`;
+  await env.DB.prepare('DROP TABLE exam_result_marks').run();
+  const K2 = kit(S2, { ipPrefix: '10.72.2.' });
+  const who = await K2.account({ email: 'no.marks@example.com', name: 'No Marks' });
+  const typed = X.words(text('ssc-typing', 's3')).map((x, i) => (i % 13 === 0 ? x + 'q' : x)).join(' ');
+  const body = attempt('ssc-typing', 's3', typed, 590, { category: 'sc' });
+  let r = await who.learner('POST', '/api/exams/results', body);
+  assert.equal(r.status, 201, JSON.stringify(r.body));
+  assert.equal(r.body.result.passed, false); assert.equal(r.body.categoryIgnored, true);
+  assert.match(r.body.verdict.text, /The limit for UR candidates is 7%/);
+  r = await who.learner('GET', '/api/exams/results');
+  assert.equal(r.status, 200); assert.equal(r.body.results[0].passed, false);
+  assert.equal((await who.learner('POST', `/api/exams/results/${body.id}/certificate`, {})).status, 409);
+  const ok = await who.learner('POST', '/api/exams/results', attempt('ssc-typing', 's1', text('ssc-typing', 's1'), 560));
+  const code = (await who.learner('POST', `/api/exams/results/${ok.body.result.id}/certificate`, {})).body.code;
+  assert.equal((await K2.client()('GET', `/api/certificates/${code}`)).status, 200);
+  assert.equal((await who.learner('GET', '/api/user/export')).status, 200);
+  S2.srv.server.close();
+});
+
 test('checking is rate limited per address', async () => {
   const c = K.client();
   let last = null;
@@ -213,6 +328,7 @@ test('resetting progress removes course certificate codes; exam results and thei
 test('before migration 0008: tests still mark in the browser, saving and checking say they are not switched on', async () => {
   const env = makeEnv({ OWNER_EMAILS: OWNER, SITE_URL: 'https://typecraft.test' });
   const S2 = { env, srv: await startServer(env, 8786) }; S2.base = `http://localhost:${S2.srv.port}`;
+  await env.DB.prepare('DROP TABLE exam_result_marks').run();
   await env.DB.prepare('DROP TABLE certificate_codes').run(); await env.DB.prepare('DROP TABLE exam_results').run();
   const K2 = kit(S2, { ipPrefix: '10.72.1.' });
   const who = await K2.account({ email: 'old.db@example.com', name: 'Old Database' });
@@ -236,6 +352,9 @@ test('pages: exam practice, verify (not indexed), your certificates', async () =
   for (const m of X.ORDER) assert.ok(r.text.includes(`data-start="${m}"`), m);
   for (const s of ['/shared/exam-passages.js', '/shared/exam-rules.js', '/site/js/exam-practice.js', '/js/rewards-ui.js']) assert.ok(r.text.includes(`src="${s}`), s);
   assert.match(r.text, /not the exams' own software/);
+  // the category for the pass line, every one of them, and the working under a result
+  for (const c of X.CATEGORIES) assert.ok(r.text.includes(`<option value="${c.id}">`), c.id);
+  assert.match(r.text, /TypeCraft never stores it/); assert.ok(r.text.includes('id="exWorking"'));
   r = await anyone('GET', '/verify');
   assert.equal(r.status, 200); assert.match(r.text, /<meta name="robots" content="noindex/);
   r = await anyone('GET', '/verify/ABCD-EFGH-JKLM');

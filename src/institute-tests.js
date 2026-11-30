@@ -21,6 +21,7 @@ import { requireSession } from './session.js';
 import { audit } from './billing.js';
 import { newId, isId, requireBatch } from './institute-access.js';
 import { csvResponse } from './console/lib.js';
+import { withMarks, OWN_PASS, MARKS_JOIN, figureOf } from './exam-marks.js';
 
 const X = globalThis.TC_EXAMS;
 const IST_MS = 330 * 60000, MIN_MS = 60000, DAY_MS = 86400000;
@@ -50,11 +51,14 @@ export function stateOf(t, now = nowIso()) {
 function testView(t, now) {
   const M = X.MODES[t.mode] || { name: t.mode, short: t.mode, minutes: 0 };
   const p = X.passage(t.mode, t.passage_id);
-  return { id: t.id, mode: t.mode, modeName: M.name, short: M.short, minutes: M.minutes, goal: M.goal, passageId: t.passage_id, passageTitle: p ? p.title : t.passage_id,
+  // the goal at the general (unreserved) limit: what "goal met" means in an institute's views
+  return { id: t.id, mode: t.mode, modeName: M.name, short: M.short, minutes: M.minutes, goal: X.MODES[t.mode] ? X.goalText(t.mode, 'ur') : '', byCategory: X.usesCategory(t.mode),
+    passageId: t.passage_id, passageTitle: p ? p.title : t.passage_id,
     opensAt: t.opens_at, closesAt: t.closes_at, note: t.note, state: stateOf(t, now), cancelledAt: t.cancelled_at || null, createdAt: t.created_at };
 }
-const resultView = (r) => (r && r.id ? { netWpm: r.net_wpm, grossWpm: r.gross_wpm, strokes: r.strokes, correctStrokes: r.correct_strokes, kdph: r.kdph,
-  mistakesPct: r.mistakes_pct, seconds: r.seconds, passed: !!r.passed } : null);
+// `passed` is what the row carries: the general pass for the teacher's views, the student's own pass for theirs
+const resultView = (r, mode) => (r && r.id ? { netWpm: r.net_wpm, grossWpm: r.gross_wpm, strokes: r.strokes, correctStrokes: r.correct_strokes, kdph: r.kdph,
+  mistakesPct: r.mistakes_pct, seconds: r.seconds, passed: !!r.passed, figure: figureOf(r, mode) } : null);
 
 /* ---------------- the teacher's side ---------------- */
 export async function getTests(request, env, ctx, params) {
@@ -127,7 +131,8 @@ async function oneTest(env, batch, tid) {
 async function rowsOf(env, t) {
   const rows = (await env.DB.prepare(
     `SELECT u.id AS user_id, u.full_name, u.email, s.status AS seat, a.starts, a.first_started_at, a.last_started_at, a.submitted_at,
-            r.id, r.net_wpm, r.gross_wpm, r.strokes, r.correct_strokes, r.kdph, r.mistakes_pct, r.seconds, r.passed
+            r.id, r.net_wpm, r.gross_wpm, r.strokes, r.correct_strokes, r.kdph, r.mistakes_pct, r.seconds, r.passed,
+            r.full_mistakes, r.half_mistakes, r.words
        FROM users u
        LEFT JOIN institute_students s ON s.user_id = u.id AND s.batch_id = ?2 AND s.status = 'active'
        LEFT JOIN batch_test_attempts a ON a.test_id = ?1 AND a.user_id = u.id
@@ -138,10 +143,10 @@ async function rowsOf(env, t) {
   const out = rows.map((r) => ({
     name: r.full_name || '', email: r.email, inBatch: r.seat === 'active',
     state: r.submitted_at ? 'submitted' : r.starts ? 'started' : 'not_started', starts: r.starts || 0,
-    startedAt: r.first_started_at || null, submittedAt: r.submitted_at || null, result: resultView(r),
+    startedAt: r.first_started_at || null, submittedAt: r.submitted_at || null, result: resultView(r, t.mode),
   }));
-  // who did best first: met the goal, then the test's own measure, then name
-  const score = (x) => !x.result ? -1 : t.mode === 'ssc-dest' ? x.result.correctStrokes : t.mode === 'ssc-typing' ? x.result.strokes : x.result.netWpm;
+  // who did best first: met the goal (at the general limit: a teacher never sees a category), then the test's own measure, then name
+  const score = (x) => (!x.result ? -1 : x.result.figure.value);
   return out.sort((a, b) => (b.result && b.result.passed) - (a.result && a.result.passed) || score(b) - score(a) || a.name.localeCompare(b.name));
 }
 
@@ -194,10 +199,13 @@ async function studentTest(env, userId, tid) {
   if (!row) throw new HttpError(404, 'not_found', "This test isn't for you, or you're no longer in its batch.");
   return row;
 }
+/** Where the student is with a test; their result carries their own pass. */
 async function mine(env, t, userId) {
-  const a = await env.DB.prepare(`SELECT a.*, r.id, r.net_wpm, r.gross_wpm, r.strokes, r.correct_strokes, r.kdph, r.mistakes_pct, r.seconds, r.passed
-                                    FROM batch_test_attempts a LEFT JOIN exam_results r ON r.id = a.result_id WHERE a.test_id = ?1 AND a.user_id = ?2`).bind(t.id, userId).first();
-  return a ? { starts: a.starts, submittedAt: a.submitted_at || null, result: resultView(a) } : { starts: 0, submittedAt: null, result: null };
+  const a = await withMarks((marks) => env.DB.prepare(
+    `SELECT a.*, r.id, r.net_wpm, r.gross_wpm, r.strokes, r.correct_strokes, r.kdph, r.mistakes_pct, r.seconds, ${OWN_PASS(marks)} AS passed,
+            r.full_mistakes, r.half_mistakes, r.words
+       FROM batch_test_attempts a LEFT JOIN exam_results r ON r.id = a.result_id ${MARKS_JOIN(marks)} WHERE a.test_id = ?1 AND a.user_id = ?2`).bind(t.id, userId).first());
+  return a ? { starts: a.starts, submittedAt: a.submitted_at || null, result: resultView(a, t.mode) } : { starts: 0, submittedAt: null, result: null };
 }
 export async function getMyTest(request, env, ctx, params) {
   const { user } = await requireSession(env, request);
@@ -259,11 +267,12 @@ export async function testsForStudent(env, batchId, userId) {
   const now = nowIso();
   let rows;
   try {
-    rows = (await env.DB.prepare(
-      `SELECT t.*, a.starts, a.submitted_at, r.passed, r.net_wpm FROM batch_tests t
-         LEFT JOIN batch_test_attempts a ON a.test_id = t.id AND a.user_id = ?2 LEFT JOIN exam_results r ON r.id = a.result_id
+    // the student's own pass
+    rows = await withMarks(async (marks) => (await env.DB.prepare(
+      `SELECT t.*, a.starts, a.submitted_at, ${OWN_PASS(marks)} AS passed, r.net_wpm FROM batch_tests t
+         LEFT JOIN batch_test_attempts a ON a.test_id = t.id AND a.user_id = ?2 LEFT JOIN exam_results r ON r.id = a.result_id ${MARKS_JOIN(marks)}
         WHERE t.batch_id = ?1 AND t.cancelled_at IS NULL AND t.closes_at > ?3 ORDER BY t.opens_at LIMIT 10`
-    ).bind(batchId, userId, new Date(Date.now() - 7 * DAY_MS).toISOString()).all()).results;
+    ).bind(batchId, userId, new Date(Date.now() - 7 * DAY_MS).toISOString()).all()).results);
   } catch (err) {
     if (/no such table/i.test(String(err && err.message))) return [];
     throw err;

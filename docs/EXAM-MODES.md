@@ -12,6 +12,7 @@ code on every certificate that anyone can check on a public page.
 | 2 | Certificate codes, verify page, Certificates page in the account | built |
 | 3 | Codes on the certificates printed from the app | built |
 | 4 | Tests, walk-through, docs, pull request | built |
+| 5 | Each exam's own marking, pass lines by category (§7, migration 0018) | built (exam course step 1) |
 
 ## 1. Decisions
 
@@ -19,16 +20,16 @@ code on every certificate that anyone can check on a public page.
 
   | Test | Time | Passage | Backspace | Words | Passes when |
   | --- | --- | --- | --- | --- | --- |
-  | SSC-style typing test (LDC, JSA, PA, SA) | 10 min | about 1,800 key depressions | allowed | only as many words as the passage | 1,750 key depressions typed (35 wpm) and mistakes 5% of the words or less |
-  | SSC-style data entry test (DEO, DEST) | 15 min | about 2,250 key depressions | allowed | only as many words as the passage | 2,000 correct key depressions (8,000 an hour) |
+  | SSC-style typing test (LDC, JSA, PA, SA) | 10 min | about 1,800 key depressions | allowed | only as many words as the passage | 1,750 key depressions typed (35 wpm) and mistakes within the category's limit: 7% of the words unreserved, 10% others |
+  | SSC-style data entry test (DEO, DEST) | 15 min | about 2,250 key depressions | allowed | only as many words as the passage | 2,000 correct key depressions (8,000 an hour) and mistakes within the category's limit: 5% unreserved, 7% others |
   | CPCT-style English typing test (MP) | 15 min | two passages, about 4,000 key depressions | **off** | no limit | 30 net words a minute over the full 15 minutes |
 
   Sources: SSC's skill-test notices (master text on screen, about 1,750 key depressions in English,
   only as many words as the master text, arrow keys and Backspace allowed to correct), the SSC CHSL
   scheme (35 wpm English in 10 minutes = about 10,500 key depressions an hour; DEO 8,000 key
   depressions an hour, 15 minutes, 2,000 to 2,200 key depressions, judged on correct entry), and
-  published CPCT guides (15 minutes English, 30 net wpm to qualify, Backspace disabled). SSC does not
-  publish one error allowance; 5% is the strictest figure guides quote, so it is our bar.
+  published CPCT guides (15 minutes English, 30 net wpm to qualify, Backspace disabled). SSC sets the
+  error limits in each year's result, by category (§7); until 1 December 2026 our bar was a flat 5%.
 - **Marking** follows the full and half mistake method Indian recruitment typing tests publish:
   - full mistake: a word left out, a wrong or misspelt word, an extra word (one per word at most);
   - half mistake: wrong capitals, wrong or missing punctuation, a missing space between two words or
@@ -69,7 +70,9 @@ verify page says checking isn't switched on yet, and the app prints certificates
 
 ## 3. Files
 
-- `shared/exam-rules.js` (TC_EXAMS): the tests, the passages, `score(mode, passageId, typed, seconds)`.
+- `shared/exam-rules.js` (TC_EXAMS): the tests, the passages, `score(mode, passageId, typed, seconds, { category })`,
+  `judge()` (each exam's own rule), `verdict()`, `headline()`, `goalText()`, the categories.
+- `src/exam-marks.js`: the two passes of a saved result (§7), for every module that reads `exam_results`.
 - `src/exams.js`: `POST /api/exams/results`, `GET /api/exams/results`,
   `POST /api/exams/results/:id/certificate`, `GET /api/me/certificates`,
   `PUT /api/me/certificates/:code`, `GET /api/certificates/:code` (public).
@@ -124,3 +127,45 @@ the 10-minute test.
   `shared/exam-rules.js`. Change a test's rules there and this test tells you which page to update.
 - Search Console and Bing are not set up yet, and the sitemap has not been submitted (owner's
   decision, build sequence step 2).
+
+## 7. Each exam's own marking (exam course step 1)
+
+The research behind this is the doc "Government typing exams: research and course design" (30 Nov 2026).
+
+- **Rule kinds** (`RULE_KINDS` in `shared/exam-rules.js`), each test has one in `MODES[id].rule`:
+
+  | Kind | Passes when | Exam |
+  | --- | --- | --- |
+  | `errorPct` | `strokes` key depressions typed in the time, mistakes % within the category's limit | SSC typing test |
+  | `kdph` | `correctStrokes` correct key depressions in the time, mistakes % within the limit | SSC data entry (DEST, DEO) |
+  | `net` | `wpm` net words a minute over the full time | CPCT |
+  | `forgiven` | (words − (mistakes − `forgivePct`% of words) × `perMistake`) ÷ minutes ≥ `wpm` | RRB NTPC |
+  | `penalty` | (words − mistakes × `perMistake`) ÷ minutes ≥ `wpm`; optional `marks` bands | DDA JSA, Delhi Police HCM |
+  | `freeErrors` | (words − (mistakes − `free`) × `perMistake`) ÷ minutes ≥ `wpm` | UPSSSC |
+  | `errorPctNet` | (words − mistakes) ÷ minutes ≥ `wpm` and mistakes % within the limit | Supreme Court JCA |
+
+  Words are key depressions ÷ 5, whole words only. The speed formulas divide by the test's own minutes, as
+  the exams' notices do. `tests/exams.test.mjs` checks each kind against the exams' own worked examples
+  (RRB, DDA, Delhi Police, UPSSSC). Every result carries `exam.working`: the lines that show how it was worked
+  out, shown under the result.
+- **Categories.** SSC allows more mistakes for every category but unreserved: for CHSL 2025, 7% and 10% in the
+  typing test, 5% and 7% in the data entry test (`rule.limits = { general, others }`). The page asks for the
+  category (unreserved, OBC, EWS, SC, ST, PwBD, ex-servicemen), keeps it in the browser (`tc.exam.category`) and
+  sends it with each result. **The server never stores it.**
+- **Two passes** (migration 0018). `exam_results.passed` is now the pass at the general (unreserved) limit:
+  institutes see only this (batch tests, the teaching page, a student's page, the spreadsheet), so a teacher
+  can't work out a student's category. `exam_result_marks.passed_own` is the pass at the limit for the
+  learner's own category: their own list, their scheduled-test status and their certificates use it. The
+  general limit is the strictest, so a general pass is always an own pass. Results saved before 0018 have no
+  marks row and keep the pass they were given (5% then).
+- **Before 0018 is applied** results are marked at the general limit, and the answer says `categoryIgnored`
+  so the page can say so. Nothing fails.
+- Pages: the SSC CHSL and DEST pages and the marking guide give the CHSL 2025 limits by category (sources in
+  each file's header); `CHECKED` is 30 November 2026.
+
+### Going live
+
+1. Merge. Nothing changes for anyone until a result is saved.
+2. Bookmark, then apply `migrations/0018_exam_marks.sql` (one new table; no row changes). Never
+   `wrangler d1 migrations apply`. System health lists it.
+

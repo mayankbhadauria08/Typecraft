@@ -140,6 +140,34 @@ test('taking it: the same passage for all, the first result in time counts, resu
   assert.equal(r.status, 200); assert.equal(r.body.duplicate, true); assert.equal(r.body.batchTest.counted, true);
 });
 
+test("a student's category stays private: the teacher sees the pass at the general limit, the student their own", async () => {
+  const s = await setup('cat');
+  const now = istParts(0);
+  let r = await s.teacher.learner('POST', s.url, { mode: 'ssc-typing', passageId: 's3', day: now.day, time: now.time, windowMinutes: 30 });
+  const tid = r.body.test.id, me = `/api/me/batch-tests/${tid}`;
+  // about 8% mistakes: within the 10% for OBC, over the 7% for unreserved candidates
+  const typed = X.words(X.passage('ssc-typing', 's3').text).map((x, i) => (i % 13 === 0 ? x + 'q' : x)).join(' ');
+  await s.asha.learner('POST', `${me}/start`, {});
+  r = await s.asha.learner('POST', '/api/exams/results', attempt('ssc-typing', 's3', typed, 590, { batchTestId: tid, category: 'obc' }));
+  assert.equal(r.status, 201, JSON.stringify(r.body));
+  assert.equal(r.body.batchTest.counted, true); assert.equal(r.body.result.passed, true);
+  // the student: their own pass, on the test and on their dashboard
+  assert.equal((await s.asha.learner('GET', me)).body.mine.result.passed, true);
+  assert.equal((await s.asha.learner('GET', '/api/me/batches')).body.batches[0].tests[0].mine, 'passed');
+  // the teacher: the general pass, in the table, the count and the spreadsheet
+  r = await s.teacher.learner('GET', `${s.url}/${tid}`);
+  const row = r.body.rows.find((x) => x.name === 'Asha Singh');
+  assert.equal(row.result.passed, false); assert.match(row.result.figure.text, /key depressions$/);
+  assert.ok(!/obc/i.test(r.text), "no student category in the teacher's view");
+  assert.equal((await s.teacher.learner('GET', s.url)).body.tests[0].passed, 0);
+  const csv = (await s.teacher.learner('GET', `${s.url}/${tid}/results.csv`)).text;
+  assert.match(csv, /"Asha Singh".*"No"\r\n/);
+  // the batch's exam practice table and the student's page show the general pass too
+  const teach = (await s.teacher.learner('GET', `/api/institutes/${s.ins}/batches/${s.b}/teaching`)).body;
+  const mine = teach.exams.find((x) => x.name === 'Asha Singh');
+  assert.equal(mine.modes['ssc-typing'].passed, false);
+});
+
 test('closing: late results and cancelled tests do not count; a student who left keeps their row', async () => {
   const s = await setup('close');
   const now = istParts(0);

@@ -8,7 +8,7 @@
    mistakes on it (replay()). A path can't hide a mistake: every step is checked. Without a path
    (or with a wrong one) the Worker uses a quick path of its own (alignFast()).
 
-   Marking (the full and half mistake method published for Indian recruitment typing tests):
+   Mistakes (the full and half mistake method published for Indian recruitment typing tests):
    - full mistake: a passage word left out, a wrong or misspelt word, an extra word (one per word);
    - half mistake: the right word with wrong capitals or punctuation, two words typed without the
      space between them, or a space typed inside a word;
@@ -16,35 +16,72 @@
      speed - mistakes / minutes; correct key depressions = letters and spaces of the words typed
      exactly right; mistakes % = mistakes / passage words reached x 100 (two decimals).
    The words are lined up with the passage first, so one skipped word does not make every word after
-   it wrong. Whatever is left of the passage when time runs out is not a mistake. */
+   it wrong. Whatever is left of the passage when time runs out is not a mistake.
+
+   Passing (docs/EXAM-MODES.md §1): each test has its exam's own rule, one of RULE_KINDS. Some exams
+   allow more mistakes for some categories of candidate (SSC: every category but unreserved), so a
+   result has two answers: `passed`, at the limit for the learner's own category, and `passedGeneral`,
+   at the general (unreserved) limit. The general limit is the strictest, so passedGeneral implies
+   passed. What other people see (institutes) is passedGeneral; the category itself is never stored. */
 (function (root) {
   const P = root.TC_EXAM_PASSAGES;
   if (!P) throw new Error('exam-rules.js needs exam-passages.js first');
+
+  /** Categories of candidate. SSC allows more mistakes for every category but unreserved. */
+  const CATEGORIES = [
+    { id: 'ur', name: 'Unreserved (UR)', short: 'UR' },
+    { id: 'obc', name: 'OBC', short: 'OBC' },
+    { id: 'ews', name: 'EWS', short: 'EWS' },
+    { id: 'sc', name: 'SC', short: 'SC' },
+    { id: 'st', name: 'ST', short: 'ST' },
+    { id: 'pwbd', name: 'Persons with disabilities (PwBD)', short: 'PwBD' },
+    { id: 'esm', name: 'Ex-servicemen (ESM)', short: 'ESM' },
+  ];
+  const categoryOf = (id) => CATEGORIES.find((c) => c.id === id) || CATEGORIES[0];
+  const isCategory = (id) => CATEGORIES.some((c) => c.id === id);
+  /** The error limit (% of words) for a category: `general` for unreserved, `others` for everyone else. */
+  const limitOf = (rule, category) => (rule.limits ? rule.limits[categoryOf(category).id === 'ur' ? 'general' : 'others'] : null);
+
+  /* How a test is passed. Every formula that turns key depressions into words counts five to a word,
+     as the exams do, and whole words only (1,853 key depressions are 370 words).
+     - errorPct:    typed `strokes` key depressions in the time, and mistakes % within the category's limit (SSC typing test)
+     - kdph:        `correctStrokes` correct key depressions in the time, and mistakes % within the limit (SSC data entry)
+     - net:         `wpm` net words a minute over the full time (CPCT)
+     - forgiven:    `forgivePct`% of the words typed forgiven, then `perMistake` words off for each mistake left,
+                    over the test's minutes (RRB NTPC)
+     - penalty:     `perMistake` words off for each mistake, over the test's minutes; optional `marks` bands (DDA, Delhi Police)
+     - freeErrors:  `free` mistakes forgiven, then `perMistake` words off for each one after, over the test's minutes (UPSSSC)
+     - errorPctNet: `wpm` words a minute after taking one word off for each mistake, and mistakes % within `limits` (Supreme Court) */
+  const RULE_KINDS = ['errorPct', 'kdph', 'net', 'forgiven', 'penalty', 'freeErrors', 'errorPctNet'];
 
   const MODES = {
     'ssc-typing': {
       id: 'ssc-typing', name: 'SSC-style typing test', short: 'SSC typing', posts: 'LDC, JSA, PA and SA posts',
       minutes: 10, backspace: true, wordLimit: true, set: 'ssc',
-      target: { strokes: 1750, mistakesPct: 5 },
-      goal: '1,750 key depressions in 10 minutes (35 wpm), with mistakes at 5% of the words or less',
+      // the limits SSC set for CHSL 2025 (the result of 7 October 2026): 7% unreserved, 10% every other category
+      rule: { kind: 'errorPct', strokes: 1750, limits: { general: 7, others: 10 } },
+      goal: '1,750 key depressions in 10 minutes (35 wpm), with mistakes within your category\'s limit (7% unreserved, 10% others)',
       certificate: '10-minute typing test with a set passage',
     },
     'ssc-dest': {
       id: 'ssc-dest', name: 'SSC-style data entry test', short: 'SSC data entry', posts: 'DEO posts and the DEST',
       minutes: 15, backspace: true, wordLimit: true, set: 'dest',
-      target: { correctStrokes: 2000 },
-      goal: '2,000 correct key depressions in 15 minutes (8,000 an hour)',
+      // DEO limits for CHSL 2025: 5% unreserved, 7% every other category
+      rule: { kind: 'kdph', correctStrokes: 2000, limits: { general: 5, others: 7 } },
+      goal: '2,000 correct key depressions in 15 minutes (8,000 an hour), with mistakes within your category\'s limit (5% unreserved, 7% others)',
       certificate: '15-minute data entry test with a set passage',
     },
     'cpct': {
       id: 'cpct', name: 'CPCT-style English typing test', short: 'CPCT English', posts: 'the MP CPCT',
       minutes: 15, backspace: false, wordLimit: false, set: 'cpct',
-      target: { netWpm: 30 },
-      goal: '30 net words a minute over 15 minutes',
+      rule: { kind: 'net', wpm: 30 },
+      goal: '30 net words a minute over the full 15 minutes',
       certificate: '15-minute typing test with a set passage and no corrections',
     },
   };
   const ORDER = ['ssc-typing', 'ssc-dest', 'cpct'];
+  /** Does a category change the pass line of this test? */
+  const usesCategory = (mode) => !!(MODES[mode] && MODES[mode].rule.limits && MODES[mode].rule.limits.general !== MODES[mode].rule.limits.others);
 
   // CPCT-style passages are two passages in a row, long enough for 15 fast minutes
   const PAIRS = [['c1', 's1', 'd2'], ['c2', 's2', 'd3'], ['c3', 's3', 'd1'], ['c4', 's4', 'd2']];
@@ -241,12 +278,103 @@
     return best.t;
   }
 
+
   const r1 = (x) => Math.round(x * 10) / 10, r2 = (x) => Math.round(x * 100) / 100;
+  const n0 = (x) => Math.round(Number(x)).toLocaleString('en-IN');                        // 1,750
+  const n1 = (x) => Number(x).toLocaleString('en-IN', { maximumFractionDigits: 1 });       // 38.4, 30
+  const n2 = (x) => Number(x).toLocaleString('en-IN', { maximumFractionDigits: 2 });       // 4.5, 6.25
+  const minutesText = (m) => `${n2(m)} minute${m === 1 ? '' : 's'}`;
+
   /**
-   * Marks one attempt. typed: the text as typed; seconds: the time used.
-   * → { ok: true, ... } or { ok: false, field, message }
+   * Whether a result passes by its test's rule, for a category, and the working that shows it.
+   * n: { strokes, correctStrokes, full, half, words (passage words reached), seconds (time used), finished }.
+   * → { kind, label, value, text, needed, passed, passedGeneral, mistakes, pct, limitPct, generalLimitPct,
+   *     speed?, kdph?, marks?, early?, working: [lines] }
+   */
+  function judge(mode, n, category) {
+    const M = MODES[mode], R = M.rule, minutes = M.minutes;
+    const cat = categoryOf(category);
+    const mistakes = n.full + n.half / 2;
+    const pct = n.words ? r2((100 * mistakes) / n.words) : 0;
+    const lim = limitOf(R, cat.id), gen = R.limits ? R.limits.general : null;
+    const used = Math.max(Number(n.seconds) || 0, 1) / 60;
+    const words = Math.floor(n.strokes / 5);
+    const forCat = usesCategory(mode) ? ` for ${cat.short} candidates` : '';
+    const lines = {
+      mistakes: `Mistakes: ${n.full} full + ${n.half} half ÷ 2 = ${n2(mistakes)}`,
+      pct: `Mistakes % = ${n2(mistakes)} × 100 ÷ ${n0(n.words)} words of the passage reached = ${n2(pct)}%`,
+      limit: lim === null ? null : `Limit${forCat}: ${n2(lim)}% of the words` + (lim !== gen ? ` (unreserved: ${n2(gen)}%)` : ''),
+      words: `Words: ${n0(n.strokes)} key depressions ÷ 5 = ${n0(words)} whole words`,
+    };
+    const base = { kind: R.kind, mistakes, pct, limitPct: lim, generalLimitPct: gen };
+    if (R.kind === 'errorPct') {
+      const enough = n.strokes >= R.strokes;
+      return { ...base, label: 'Key depressions', value: n.strokes, text: `${n0(n.strokes)} key depressions`, needed: R.strokes,
+        passed: enough && pct <= lim, passedGeneral: enough && pct <= gen,
+        working: [`Key depressions typed: ${n0(n.strokes)} of the ${n0(R.strokes)} needed in ${minutes} minutes`, lines.mistakes, lines.pct, lines.limit] };
+    }
+    if (R.kind === 'kdph') {
+      const enough = n.correctStrokes >= R.correctStrokes;
+      const kdph = Math.round((n.correctStrokes * 60) / used);
+      return { ...base, label: 'Correct key depressions', value: n.correctStrokes, text: `${n0(n.correctStrokes)} correct key depressions`, needed: R.correctStrokes, kdph,
+        passed: enough && pct <= lim, passedGeneral: enough && pct <= gen,
+        working: [`Correct key depressions: ${n0(n.correctStrokes)} of the ${n0(R.correctStrokes)} needed in ${minutes} minutes (${n0(kdph)} an hour)`, lines.mistakes, lines.pct, lines.limit] };
+    }
+    if (R.kind === 'net') {
+      const grossRaw = n.strokes / 5 / used;
+      const net = r1(Math.max(0, grossRaw - mistakes / used));
+      const whole = !!n.finished || n.seconds >= minutes * 60 - 2;
+      const ok = whole && net >= R.wpm;
+      return { ...base, label: 'Net speed', value: net, text: `${n1(net)} net wpm`, needed: R.wpm, speed: net, early: !whole,
+        passed: ok, passedGeneral: ok,
+        working: [`Gross speed: ${n0(n.strokes)} key depressions ÷ 5 ÷ ${minutesText(r2(used))} = ${n1(r1(grossRaw))} wpm`, lines.mistakes,
+          `Net speed: gross speed − ${n2(mistakes)} mistakes ÷ ${minutesText(r2(used))} = ${n1(net)} wpm (${R.wpm} needed)`,
+          whole ? null : `Stopped before the ${minutes} minutes were up: this test counts only over its full time`] };
+    }
+    if (R.kind === 'forgiven') {
+      const forgiven = r2((words * R.forgivePct) / 100);
+      const left = r2(Math.max(0, mistakes - forgiven));
+      const speed = r1(Math.max(0, (words - left * R.perMistake) / minutes));
+      const ok = speed >= R.wpm;
+      return { ...base, label: 'Speed', value: speed, text: `${n1(speed)} wpm`, needed: R.wpm, speed, passed: ok, passedGeneral: ok,
+        working: [lines.words, lines.mistakes, `Forgiven: ${R.forgivePct}% of ${n0(words)} words = ${n2(forgiven)} mistakes`,
+          `Mistakes counted: ${n2(mistakes)} − ${n2(forgiven)} = ${n2(left)}` + (left ? '' : ' (none)'),
+          `Speed: (${n0(words)} − ${n2(left)} × ${R.perMistake}) ÷ ${minutes} minutes = ${n1(speed)} wpm (${R.wpm} needed)`] };
+    }
+    if (R.kind === 'penalty') {
+      const speed = r1(Math.max(0, (words - mistakes * R.perMistake) / minutes));
+      const ok = speed >= R.wpm;
+      const band = R.marks ? R.marks.find(([from]) => Math.floor(speed) >= from) : null;
+      const marks = R.marks ? (ok && band ? band[1] : 0) : null;
+      return { ...base, label: 'Speed', value: speed, text: `${n1(speed)} wpm`, needed: R.wpm, speed, marks, passed: ok, passedGeneral: ok,
+        working: [lines.words, lines.mistakes, `Speed: (${n0(words)} − ${n2(mistakes)} × ${R.perMistake}) ÷ ${minutes} minutes = ${n1(speed)} wpm (${R.wpm} needed)`,
+          R.marks ? (ok ? `Marks: ${marks} out of ${R.marks[0][1]}` : `Below ${R.wpm} wpm: not qualified`) : null] };
+    }
+    if (R.kind === 'freeErrors') {
+      const over = r2(Math.max(0, mistakes - R.free));
+      const off = r2(over * R.perMistake);
+      const speed = r1(Math.max(0, (words - off) / minutes));
+      const ok = speed >= R.wpm;
+      return { ...base, label: 'Speed', value: speed, text: `${n1(speed)} wpm`, needed: R.wpm, speed, passed: ok, passedGeneral: ok,
+        working: [lines.words, lines.mistakes,
+          over ? `Mistakes after the first ${R.free}: ${n2(over)} × ${R.perMistake} words = ${n2(off)} words off` : `The first ${R.free} mistakes are forgiven: no words off`,
+          `Speed: (${n0(words)} − ${n2(off)}) ÷ ${minutes} minutes = ${n1(speed)} wpm (${R.wpm} needed)`] };
+    }
+    if (R.kind === 'errorPctNet') {
+      const speed = r1(Math.max(0, (words - mistakes) / minutes));
+      const ok = speed >= R.wpm && pct <= lim, okGeneral = speed >= R.wpm && pct <= gen;
+      return { ...base, label: 'Speed', value: speed, text: `${n1(speed)} wpm`, needed: R.wpm, speed, passed: ok, passedGeneral: okGeneral,
+        working: [lines.words, lines.mistakes, `Speed after mistakes: (${n0(words)} − ${n2(mistakes)}) ÷ ${minutes} minutes = ${n1(speed)} wpm (${R.wpm} needed)`, lines.pct, lines.limit] };
+    }
+    throw new Error('Unknown rule: ' + R.kind);
+  }
+
+  /**
+   * Marks one attempt. typed: the text as typed; seconds: the time used; opts: { path?, optimal?, category? }.
+   * → { ok: true, ..., passed (at the category's limit), passedGeneral, exam: judge(...) } or { ok: false, field, message }
    */
   function score(mode, passageId, typed, seconds, opts) {
+    const o = opts || {};
     const M = MODES[mode];
     if (!M) return { ok: false, field: 'mode', message: 'Unknown test.' };
     const p = passage(mode, passageId);
@@ -254,11 +382,13 @@
     if (typeof typed !== 'string' || typed.length > MAX_TYPED || !TYPEABLE.test(typed)) return { ok: false, field: 'typed', message: 'The typed text has characters the test does not use.' };
     const limit = M.minutes * 60;
     if (typeof seconds !== 'number' || !Number.isFinite(seconds) || seconds < 1 || seconds > limit + 5) return { ok: false, field: 'seconds', message: `The time must be from 1 second to ${M.minutes} minutes.` };
+    if (o.category !== undefined && o.category !== null && o.category !== '' && !isCategory(o.category)) return { ok: false, field: 'category', message: 'Choose a category from the list.' };
+    const category = isCategory(o.category) ? o.category : 'ur';
     const secs = Math.min(seconds, limit);
     const want = words(p.text), got = words(typed);
     const text = typed.replace(/\r/g, '').replace(/[\n\t]/g, ' ').replace(/\s+$/, '');
     const strokes = text.length;
-    const a = mark(want, got, opts);
+    const a = mark(want, got, o);
     const minutes = secs / 60;
     const mistakes = a.full + a.half / 2;
     const gross = strokes / 5 / minutes;
@@ -266,34 +396,63 @@
     const correct = Math.min(a.correctStrokes, strokes);
     const pct = a.reached ? (100 * mistakes) / a.reached : 0;
     const finished = a.reached >= want.length;
-    const full = finished || secs >= limit - 2;          // the whole test was taken
-    const T = M.target;
-    let passed;
-    if (T.strokes) passed = strokes >= T.strokes && pct <= T.mistakesPct;
-    else if (T.correctStrokes) passed = correct >= T.correctStrokes;
-    else passed = full && net >= T.netWpm;
+    const exam = judge(mode, { strokes, correctStrokes: correct, full: a.full, half: a.half, words: a.reached, seconds: secs, finished }, category);
     return {
-      ok: true, mode, passageId, seconds: r1(secs), minutes: M.minutes, strokes, correctStrokes: correct,
+      ok: true, mode, passageId, category, seconds: r1(secs), minutes: M.minutes, strokes, correctStrokes: correct,
       words: a.reached, passageWords: want.length, typedWords: got.length, finished,
       full: a.full, half: a.half, mistakes, mistakesPct: r2(pct),
       grossWpm: r1(gross), netWpm: r1(net), kdph: Math.round((correct * 60) / minutes),
       accuracy: strokes ? r1((100 * correct) / strokes) : 0,
-      passed: !!passed, list: a.list, path: a.path,
+      passed: exam.passed, passedGeneral: exam.passedGeneral, exam, list: a.list, path: a.path,
     };
   }
 
-  /** How far the result is from the goal, in words (for the result card). */
-  function verdict(res) {
-    const M = MODES[res.mode], T = M.target;
-    if (res.passed) return { passed: true, text: 'You met the goal: ' + M.goal + '.' };
-    if (T.strokes) {
-      if (res.strokes < T.strokes) return { passed: false, text: 'Not enough typed: ' + res.strokes.toLocaleString('en-IN') + ' of the ' + T.strokes.toLocaleString('en-IN') + ' key depressions needed in ' + M.minutes + ' minutes.' };
-      return { passed: false, text: 'Speed reached, but mistakes were ' + res.mistakesPct + '% of the words. Aim for ' + T.mistakesPct + '% or less.' };
-    }
-    if (T.correctStrokes) return { passed: false, text: res.correctStrokes.toLocaleString('en-IN') + ' correct key depressions of the ' + T.correctStrokes.toLocaleString('en-IN') + ' needed.' };
-    if (res.netWpm >= T.netWpm) return { passed: false, text: 'Fast enough, but the test was stopped early. Type for the full ' + M.minutes + ' minutes to pass.' };
-    return { passed: false, text: 'Net speed ' + res.netWpm + ' wpm, below the ' + T.netWpm + ' wpm needed.' };
+  /** The headline figure of a saved result, for lists (history, an institute's results): { label, value, text }. */
+  function headline(mode, r) {
+    if (!MODES[mode]) return { label: 'Net speed', value: r.netWpm, text: `${n1(r.netWpm)} net wpm` };
+    const j = judge(mode, { strokes: r.strokes, correctStrokes: r.correctStrokes, full: r.full, half: r.half, words: r.words, seconds: r.seconds, finished: false }, 'ur');
+    return { label: j.label, value: j.value, text: j.text };
   }
 
-  root.TC_EXAMS = { MODES, ORDER, passages, passage, words, compare, align, alignFast, replay, mark, score, verdict, MAX_TYPED, BAND };
+  /** A test's goal in words, with the limit for a category where the category changes it. */
+  function goalText(mode, category) {
+    const M = MODES[mode], R = M.rule, lim = limitOf(R, category);
+    const forCat = usesCategory(mode) ? ` (the limit for ${categoryOf(category).short} candidates)` : '';
+    if (R.kind === 'errorPct') return `${n0(R.strokes)} key depressions in ${M.minutes} minutes, with mistakes at ${n2(lim)}% of the words or less${forCat}`;
+    if (R.kind === 'kdph') return `${n0(R.correctStrokes)} correct key depressions in ${M.minutes} minutes, with mistakes at ${n2(lim)}% of the words or less${forCat}`;
+    return M.goal;
+  }
+
+  /** What the result means, in a sentence (for the result card): { passed, text }. */
+  function verdict(res) {
+    const M = MODES[res.mode], R = M.rule;
+    const j = res.exam || judge(res.mode, res, res.category);
+    const cat = categoryOf(res.category);
+    const forCat = usesCategory(res.mode) ? ` for ${cat.short} candidates` : '';
+    const general = j.passed && !j.passedGeneral && j.generalLimitPct !== null ? ` For unreserved candidates the limit is ${n2(j.generalLimitPct)}%.` : '';
+    const within = `with mistakes at ${n2(j.pct)}% of the words (the limit${forCat} is ${n2(j.limitPct)}%)`;
+    const over = `mistakes were ${n2(j.pct)}% of the words. The limit${forCat} is ${n2(j.limitPct)}%.`;
+    if (R.kind === 'errorPct') {
+      if (j.passed) return { passed: true, text: `You met the goal: ${n0(res.strokes)} key depressions in ${M.minutes} minutes, ${within}.${general}` };
+      if (res.strokes < R.strokes) return { passed: false, text: `Not enough typed: ${n0(res.strokes)} of the ${n0(R.strokes)} key depressions needed in ${M.minutes} minutes.` };
+      return { passed: false, text: `Speed reached, but ${over}` };
+    }
+    if (R.kind === 'kdph') {
+      if (j.passed) return { passed: true, text: `You met the goal: ${n0(res.correctStrokes)} correct key depressions (${n0(j.kdph)} an hour), ${within}.${general}` };
+      if (res.correctStrokes < R.correctStrokes) return { passed: false, text: `${n0(res.correctStrokes)} correct key depressions of the ${n0(R.correctStrokes)} needed.` };
+      return { passed: false, text: `Enough correct key depressions, but ${over}` };
+    }
+    if (R.kind === 'net') {
+      if (j.passed) return { passed: true, text: `You met the goal: ${n1(j.speed)} net words a minute over the full ${M.minutes} minutes.` };
+      if (j.early && j.speed >= R.wpm) return { passed: false, text: `Fast enough, but the test was stopped early. Type for the full ${M.minutes} minutes to pass.` };
+      return { passed: false, text: `Net speed ${n1(j.speed)} wpm, below the ${R.wpm} wpm needed.` };
+    }
+    const marks = j.marks !== null && j.marks !== undefined && j.passed ? ` That is ${j.marks} marks out of ${R.marks[0][1]}.` : '';
+    if (R.kind === 'errorPctNet' && j.speed >= R.wpm && !j.passed) return { passed: false, text: `Speed reached, but ${over}` };
+    if (j.passed) return { passed: true, text: `You met the goal: ${n1(j.speed)} words a minute after mistakes (${R.wpm} needed)` + (R.kind === 'errorPctNet' ? `, ${within}.` : '.') + marks };
+    return { passed: false, text: `${n1(j.speed)} words a minute after mistakes, below the ${R.wpm} needed.` };
+  }
+
+  root.TC_EXAMS = { MODES, ORDER, RULE_KINDS, CATEGORIES, categoryOf, isCategory, usesCategory, limitOf, passages, passage, words, compare,
+    align, alignFast, replay, mark, judge, score, headline, goalText, verdict, MAX_TYPED, BAND };
 })(typeof globalThis !== 'undefined' ? globalThis : window);

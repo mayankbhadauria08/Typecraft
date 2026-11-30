@@ -83,7 +83,7 @@ export default `
     <p>That is ${EXAMPLE.full} full mistakes and ${EXAMPLE.half} half mistakes: ${EXAMPLE.full} + ${EXAMPLE.half} ÷ 2 = <b>${EXAMPLE.full + EXAMPLE.half / 2} mistakes</b>. The sentence has ${EXAMPLE.words} words, so that is ${(100 * (EXAMPLE.full + EXAMPLE.half / 2) / EXAMPLE.words).toFixed(1)}% of them. Three of the five mistakes are small slips of capitals, spaces and commas: careful typing matters as much as speed.</p>
 
     <h2>How many mistakes are allowed?</h2>
-    <p>The CHSL and CGL notices set the speed, but don't print a single error allowance for the typing test or the DEST, and coaching websites quote different figures, some by category. Treat any figure you read as a guide, and aim to make as few mistakes as you can. Our practice test passes you only at 5% mistakes or less, the strictest figure quoted.</p>
+    <p>The CHSL and CGL notices set the speed but not the error limit: SSC fixes that in each year's result, by category, as a share of the words. For CHSL 2025 it was 7% for unreserved candidates and 10% for every other category in the typing test, and 5% and 7% in the data entry skill test. Limits can change from year to year, so check the result for your exam, and aim to make as few mistakes as you can. Our practice tests use the CHSL 2025 limits for the category you choose.</p>
 
     <h2>How TypeCraft's practice test marks</h2>
     <p>The <a href="/exam-practice">exam practice</a> tests use the same full and half mistakes, and line your typing up with the passage first, so one skipped word doesn't make every word after it wrong. Two differences:</p>

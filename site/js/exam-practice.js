@@ -1,6 +1,8 @@
 /* /exam-practice (docs/EXAM-MODES.md). Needs shared/exam-passages.js, shared/exam-rules.js, the page kit
    and js/rewards-ui.js (the certificate picture). Works signed out; a free account saves results.
-   POST /api/exams/results { id, mode, passageId, typed, seconds, path, today } → { saved, result, verdict }
+   POST /api/exams/results { id, mode, passageId, typed, seconds, path, today, category } → { saved, result, verdict, categoryIgnored? }
+   The category (kept in this browser only) sets the pass line where an exam allows more mistakes for some
+   categories; the server uses it for this result and never stores it.
    GET  /api/exams/results → { results: [...], best, limit }
    ?batchTest=<id>: a batch's scheduled test (docs/INSTITUTES.md §16). GET /api/me/batch-tests/:id → { test, batch, institute, mine };
    POST /api/me/batch-tests/:id/start, then the result is saved with batchTestId → { batchTest: { counted, why } }.
@@ -13,6 +15,19 @@
   let M = null, P = null, want = [], started = 0, timer = 0, finished = false, lastPassage = {};
   let me = null, mePromise = K.me().then((m) => { me = m; return m; });
   const fmt = (n, d) => K.num(n, d || 0);
+  /* ---------- the learner's category: only for the pass line, kept in this browser ---------- */
+  const CAT_KEY = 'tc.exam.category';
+  const catSelect = $('exCategory');
+  let category = 'ur';
+  try { const c = localStorage.getItem(CAT_KEY); if (c && X.isCategory(c)) category = c; } catch (e) { /* storage off: unreserved */ }
+  if (catSelect) {
+    catSelect.value = category;
+    catSelect.addEventListener('change', () => {
+      category = X.isCategory(catSelect.value) ? catSelect.value : 'ur';
+      try { localStorage.setItem(CAT_KEY, category); } catch (e) { /* not kept: fine */ }
+    });
+  }
+
   const clock = (s) => { s = Math.max(0, Math.ceil(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
 
   /* ---------- choosing and starting ---------- */
@@ -29,7 +44,7 @@
     started = 0; finished = false; clearInterval(timer); timer = 0;
     $('exTestName').textContent = M.name;
     $('exTestRules').textContent = M.minutes + ' minutes. ' + (M.backspace ? 'Backspace works.' : 'Backspace is turned off.') +
-      (M.wordLimit ? ' You can type as many words as the passage has.' : '') + ' Goal: ' + M.goal + '.';
+      (M.wordLimit ? ' You can type as many words as the passage has.' : '') + ' Goal: ' + X.goalText(M.id, category) + '.';
     $('exPassageTitle').textContent = P.title;
     $('exPassage').textContent = P.text;
     $('exPassage').scrollTop = 0;
@@ -114,12 +129,21 @@
     return h('div', { class: 'stat' }, h('span', { class: 'stat-label', text: label }), h('span', { class: 'stat-value', text: value }), sub ? h('span', { class: 'stat-sub', text: sub }) : null);
   }
   function stats(r) {
-    const mk = tile('Mistakes', fmt(r.mistakes, 1), r.full + ' full, ' + r.half + ' half: ' + r.mistakesPct + '% of ' + fmt(r.words) + ' words');
+    const j = r.exam, R = M.rule;
+    const mk = tile('Mistakes', fmt(r.mistakes, 1), r.full + ' full, ' + r.half + ' half: ' + r.mistakesPct + '% of ' + fmt(r.words) + ' words' + (j.limitPct !== null ? ' (limit ' + j.limitPct + '%)' : ''));
     const net = tile('Net speed', fmt(r.netWpm, 1), 'words a minute');
     const gross = tile('Gross speed', fmt(r.grossWpm, 1), 'words a minute');
-    if (r.mode === 'ssc-typing') return [tile('Key depressions', fmt(r.strokes), fmt(M.target.strokes) + ' needed in ' + M.minutes + ' minutes'), mk, net, gross];
-    if (r.mode === 'ssc-dest') return [tile('Correct key depressions', fmt(r.correctStrokes), fmt(M.target.correctStrokes) + ' needed'), tile('Per hour', fmt(r.kdph), 'correct key depressions'), mk, gross];
-    return [tile('Net speed', fmt(r.netWpm, 1), fmt(M.target.netWpm) + ' needed'), gross, mk, tile('Time used', clock(r.seconds), 'of ' + M.minutes + ' minutes')];
+    const used = tile('Time used', clock(r.seconds), 'of ' + M.minutes + ' minutes');
+    if (R.kind === 'errorPct') return [tile('Key depressions', fmt(r.strokes), fmt(R.strokes) + ' needed in ' + M.minutes + ' minutes'), mk, net, gross];
+    if (R.kind === 'kdph') return [tile('Correct key depressions', fmt(r.correctStrokes), fmt(R.correctStrokes) + ' needed'), tile('Per hour', fmt(r.kdph), 'correct key depressions'), mk, gross];
+    if (R.kind === 'net') return [tile('Net speed', fmt(r.netWpm, 1), fmt(R.wpm) + ' needed'), gross, mk, used];
+    // the exams that take words off for mistakes: their own speed first
+    return [tile('Speed after mistakes', fmt(j.speed, 1), fmt(R.wpm) + ' needed, worked out the exam\'s way'), mk, gross, j.marks !== null && j.marks !== undefined ? tile('Marks', fmt(j.marks), 'out of ' + R.marks[0][1]) : used];
+  }
+  function working(r) {
+    const lines = (r.exam && r.exam.working || []).filter(Boolean);
+    $('exWorkingWrap').hidden = !lines.length;
+    K.mount($('exWorking'), lines.length ? h('ol', { class: 'ex-working' }, lines.map((l) => h('li', { text: l }))) : null);
   }
   const KIND = { wrong: 'Wrong word', missing: 'Left out', extra: 'Extra word', case: 'Capitals', punct: 'Punctuation', space: 'Spacing' };
   function mistakes(r) {
@@ -147,14 +171,15 @@
     input.disabled = true;
     const seconds = Math.max(1, Math.round(elapsed() * 10) / 10);
     const typed = input.value;
-    const r = X.score(M.id, P.id, typed, seconds, { optimal: true });
+    const r = X.score(M.id, P.id, typed, seconds, { optimal: true, category });
     const forBatch = batchRun;
     batchRun = false; // "Take it again" afterwards is practice
     test.hidden = true; result.hidden = false;
-    if (!r.ok) { verdictBox({ passed: false, text: r.message }); K.mount($('exStats')); K.mount($('exSave')); K.mount($('exCert')); return; }
+    if (!r.ok) { verdictBox({ passed: false, text: r.message }); K.mount($('exStats')); K.mount($('exSave')); K.mount($('exCert')); $('exWorkingWrap').hidden = true; return; }
     $('exResultH').textContent = M.name + ': your result';
     verdictBox(X.verdict(r));
     K.mount($('exStats'), stats(r));
+    working(r);
     mistakes(r);
     K.mount($('exCert'));
     result.focus();
@@ -176,15 +201,16 @@
     if (!me || !me.user) return saveNote('Want to keep your results and get a certificate when you meet the goal? ', h('a', { href: '/signup?next=%2Fexam-practice', text: 'Create a free account' }), '.');
     saveNote('Saving…');
     const res = await K.api('POST', '/api/exams/results', { id: newId(), mode: r.mode, passageId: r.passageId, typed, seconds: r.seconds, path: r.path, today: K.today(),
-      ...(forBatch ? { batchTestId } : {}) });
+      category, ...(forBatch ? { batchTestId } : {}) });
     if (!res.ok) return K.mount($('exSave'), K.alert(res.status === 429 || res.status === 503 ? 'info' : 'bad', K.errMsg(res, "We couldn't save this result.")));
     const saved = res.data.result;
     verdictBox(res.data.verdict);
+    const ignored = res.data.categoryIgnored ? ' Pass lines by category are not switched on yet, so this result was marked at the unreserved limit.' : '';
     const bt = res.data.batchTest;
     if (bt) {
-      K.mount($('exSave'), K.alert(bt.counted ? 'ok' : 'info', bt.counted ? `This result counts for ${bt.batch ? bt.batch.name : 'your batch'}'s test. Your teacher can see it.` : (WHY[bt.why] || 'It is saved as practice.')));
+      K.mount($('exSave'), K.alert(bt.counted ? 'ok' : 'info', (bt.counted ? `This result counts for ${bt.batch ? bt.batch.name : 'your batch'}'s test. Your teacher can see it, marked at the general (unreserved) limit; your category stays private.` : (WHY[bt.why] || 'It is saved as practice.')) + ignored));
       batchTest();
-    } else saveNote('Saved to your exam results. ', h('a', { href: '#exHistory', text: 'See your attempts' }), '.');
+    } else saveNote('Saved to your exam results. ', h('a', { href: '#exHistory', text: 'See your attempts' }), '.' + ignored);
     if (saved.passed) offerCertificate(saved);
     history();
   }
@@ -233,7 +259,7 @@
     K.mount(host, K.table([
       { label: 'Date', value: (r) => K.dateTime(r.createdAt) },
       { label: 'Test', value: (r) => r.modeName },
-      { label: 'Result', value: (r) => (r.mode === 'ssc-dest' ? fmt(r.correctStrokes) + ' correct key depressions' : r.mode === 'ssc-typing' ? fmt(r.strokes) + ' key depressions' : fmt(r.netWpm, 1) + ' net wpm') },
+      { label: 'Result', value: (r) => r.figure.text },
       { label: 'Mistakes', num: true, value: (r) => r.mistakesPct + '%' },
       { label: 'Goal', value: (r) => h('span', { class: 'badge ' + (r.passed ? 'badge-ok' : 'badge-muted'), text: r.passed ? 'Met' : 'Not yet' }) },
       { label: 'Certificate', value: (r) => (r.certificate ? h('a', { class: 'mono', href: verifyUrl(r.certificate.code), text: r.certificate.code })
@@ -267,7 +293,7 @@
     let body;
     if (mine.result) {
       const r = mine.result;
-      body = K.alert(r.passed ? 'ok' : 'info', `You took this test${mine.submittedAt ? ` at ${hm(mine.submittedAt)}` : ''}: ${t.mode === 'ssc-dest' ? `${fmt(r.correctStrokes)} correct key depressions` : t.mode === 'ssc-typing' ? `${fmt(r.strokes)} key depressions` : `${fmt(r.netWpm, 1)} net wpm`}, mistakes ${r.mistakesPct}%. ${r.passed ? 'Goal met.' : 'Goal not met yet.'} Your teacher can see it.`);
+      body = K.alert(r.passed ? 'ok' : 'info', `You took this test${mine.submittedAt ? ` at ${hm(mine.submittedAt)}` : ''}: ${r.figure.text}, mistakes ${r.mistakesPct}%. ${r.passed ? 'Goal met.' : 'Goal not met yet.'} Your teacher can see it.`);
     } else if (t.state === 'upcoming') {
       body = h('div', null, h('p', { text: `It opens at ${hm(t.opensAt)} on ${K.date(t.opensAt)}. Come back then: this page shows a Start button when it opens.` }),
         h('button', { type: 'button', class: 'btn btn-ghost btn-sm', text: 'Check again', onclick: batchTest }));
