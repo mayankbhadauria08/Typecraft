@@ -8,6 +8,7 @@
 // result, 7 October 2026, as reported from the write-up); SSC's own CHSL 2018 write-up set the same for the DEST.
 // The practice test is shared/exam-rules.js 'ssc-dest'.
 import { icon } from '../../layout.js';
+import { builtIn } from '../../passages/index.js';
 import { factsTable, dataTable, faqSection, practiceNote, related } from './exam-seo.js';
 
 export const meta = {
@@ -78,7 +79,7 @@ export default `
         <li>${icon('check')}<span>Backspace works, and you can't type more words than the passage has.</span></li>
         <li>${icon('check')}<span>It passes you at 2,000 correct key depressions (the letters and spaces of the words you typed exactly right), with mistakes within your category's limit: 5% of the words unreserved, 7% for others.</span></li>
         <li>${icon('info')}<span>It practises the 8,000-an-hour test. For 15,000 an hour, use the 15-minute <a href="/typing-test?d=900">typing test</a> and aim for 50 words a minute.</span></li>
-        <li>${icon('info')}<span>On your own computer and keyboard, with passages written by TypeCraft.</span></li>
+        <li>${icon('info')}<span>On your own computer and keyboard, with ${builtIn('ssc-dest').length} passages written by TypeCraft. Most are in paragraphs, with plenty of figures.</span></li>
       </ul>
       <div class="actions" style="margin-top:16px"><a class="btn btn-primary btn-sm" href="/exam-practice?test=ssc-dest">${icon('play')} Start the practice test</a></div>
     </div>

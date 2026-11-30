@@ -4,7 +4,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { makeEnv, startServer } from './server.mjs';
 import { kit, OWNER } from './console-kit.mjs';
-import '../shared/exam-passages.js';
+import { countsOf } from '../src/passages/index.js';
 import '../shared/exam-rules.js';
 
 const X = globalThis.TC_EXAMS;
@@ -219,6 +219,55 @@ test('a path from the browser is checked step by step and cannot hide a mistake'
   assert.ok(pairwise.full * 2 + pairwise.half >= best.full * 2 + best.half);
 });
 
+/* ---------------- the passages ---------------- */
+test('the passage bank: sizes for each test, plain ASCII, paragraphs, figures, two free samples, old ids unchanged', () => {
+  const sizes = { 'ssc-typing': [1780, 1900], 'ssc-dest': [2180, 2350], cpct: [3950, 4300] };
+  for (const [mode, [lo, hi]] of Object.entries(sizes)) {
+    const list = X.passages(mode);
+    assert.ok(list.length >= 30, `${mode}: ${list.length} passages`);
+    assert.equal(new Set(list.map((p) => p.id)).size, list.length, `${mode}: ids unique`);
+    assert.equal(new Set(list.map((p) => p.title)).size, list.length, `${mode}: titles unique`);
+    assert.deepEqual(list.filter((p) => p.sample).map((p) => p.id), list.slice(0, 2).map((p) => p.id), `${mode}: the first two are the free sample`);
+    for (const p of list) {
+      const c = countsOf(p);
+      assert.ok(c.kd >= lo && c.kd <= hi, `${mode} ${p.id}: ${c.kd} key depressions, not ${lo} to ${hi}`);
+      assert.ok(/^[\x20-\x7e\n]*$/.test(p.text) && !/\n\n|^\s|\s$| {2}/.test(p.text), `${p.id}: plain text, single spaces, one new line between paragraphs`);
+    }
+  }
+  // the new passages have paragraphs and figures; the old ones are as they were
+  for (const p of X.passages('ssc-typing').concat(X.passages('ssc-dest'))) {
+    const n = Number(p.id.slice(1)), c = countsOf(p);
+    if ((p.id[0] === 's' && n > 4) || (p.id[0] === 'd' && n > 3)) assert.ok(c.paragraphs >= 3 && c.paragraphs <= 7, `${p.id}: ${c.paragraphs} paragraphs`);
+    else assert.equal(c.paragraphs, 1, p.id);
+  }
+  for (const p of X.passages('ssc-dest')) assert.ok(countsOf(p).figures >= 4, `${p.id}: data entry passages carry figures`);
+  assert.equal(X.passage('ssc-typing', 's2').text.slice(0, 40), 'Every year the town receives most of its');
+  assert.equal(X.passage('cpct', 'c1').title, 'A town library, then simple accounts for a small shop');
+  assert.equal(X.passage('cpct', 'c5').text, X.passage('ssc-typing', 's5').text + '\n' + X.passage('ssc-dest', 'd5').text);
+  assert.ok(X.passage('ssc-typing', 's1').text.length === 1875, 's1 unchanged');
+});
+
+test('passages come from the server: a test\'s set, with counts; the old public file is gone', async () => {
+  const anyone = K.client();
+  let r = await anyone('GET', '/api/exams/passages?mode=ssc-dest');
+  assert.equal(r.status, 200); assert.equal(r.headers.get('cache-control'), 'no-store');
+  assert.equal(r.body.passages.length, X.passages('ssc-dest').length);
+  const d5 = r.body.passages.find((p) => p.id === 'd5');
+  assert.equal(d5.text, X.passage('ssc-dest', 'd5').text); assert.equal(d5.kd, d5.text.length); assert.equal(d5.sample, false);
+  assert.ok(r.body.passages.find((p) => p.id === 'd1').sample);
+  r = await anyone('GET', '/api/exams/passages?mode=drill');
+  assert.equal(r.status, 200); assert.ok(r.body.passages.every((p) => p.trains));
+  assert.equal((await anyone('GET', '/api/exams/passages?mode=nope')).status, 404);
+  assert.equal((await anyone('GET', '/api/exams/passages')).status, 404);
+  assert.equal((await anyone('GET', '/shared/exam-passages.js')).status, 404);
+  // a result is marked against the server's copy: a new passage with paragraphs, typed with Tab, is clean
+  const p = X.passage('ssc-typing', 's7');
+  const body = attempt('ssc-typing', 's7', '\t' + p.text.split('\n').join('\n\t'), 560);
+  r = await save(asha.learner, body);
+  assert.equal(r.status, 201, JSON.stringify(r.body)); assert.equal(r.body.result.full + r.body.result.half, 0); assert.equal(r.body.result.passed, true);
+  await K.run('DELETE FROM exam_results WHERE id = ?1', body.id);
+});
+
 /* ---------------- saving ---------------- */
 test('saving results: signed in, marked by the Worker, once per id, a daily limit', async () => {
   assert.equal((await save(K.client(), attempt('ssc-typing', 's1', 'The town', 10))).status, 401);
@@ -403,7 +452,8 @@ test('pages: exam practice, verify (not indexed), your certificates', async () =
   let r = await anyone('GET', '/exam-practice');
   assert.equal(r.status, 200);
   for (const m of X.ORDER) assert.ok(r.text.includes(`data-start="${m}"`), m);
-  for (const s of ['/shared/exam-passages.js', '/shared/exam-rules.js', '/site/js/exam-practice.js', '/js/rewards-ui.js']) assert.ok(r.text.includes(`src="${s}`), s);
+  for (const s of ['/shared/exam-rules.js', '/site/js/exam-practice.js', '/js/rewards-ui.js']) assert.ok(r.text.includes(`src="${s}`), s);
+  assert.ok(!r.text.includes('exam-passages'), 'the passages are not a public file any more');
   assert.match(r.text, /not the exams' own software/);
   // the category for the pass line, every one of them, and the working under a result
   for (const c of X.CATEGORIES) assert.ok(r.text.includes(`<option value="${c.id}">`), c.id);

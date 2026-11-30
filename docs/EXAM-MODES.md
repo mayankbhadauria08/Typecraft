@@ -14,6 +14,7 @@ code on every certificate that anyone can check on a public page.
 | 4 | Tests, walk-through, docs, pull request | built |
 | 5 | Each exam's own marking, pass lines by category (§7, migration 0018) | built (exam course step 1) |
 | 6 | Word order and paragraphs marked as SSC does, mistakes labelled, drills (§8) | built (exam course step 2) |
+| 7 | The passage bank: 30 passages a test, private to the Worker, served by the API (§9) | built (exam course step 3a) |
 
 ## 1. Decisions
 
@@ -71,7 +72,7 @@ verify page says checking isn't switched on yet, and the app prints certificates
 
 ## 3. Files
 
-- `shared/exam-rules.js` (TC_EXAMS): the tests, the passages, `score(mode, passageId, typed, seconds, { category })`,
+- `shared/exam-rules.js` (TC_EXAMS): the tests, `score(mode, passage, typed, seconds, { category })`,
   `judge()` (each exam's own rule), `verdict()`, `headline()`, `goalText()`, the categories.
 - `src/exam-marks.js`: the two passes of a saved result (§7), for every module that reads `exam_results`.
 - `src/exams.js`: `POST /api/exams/results`, `GET /api/exams/results`,
@@ -187,5 +188,28 @@ The research behind this is the doc "Government typing exams: research and cours
   marks, capitals for names, figures and amounts, paragraphs with Tab, brackets and quotes, long words, every
   word in order. Free, marked like a test, never saved: the API refuses them (`X.isTest()`), and they can't be
   set for a batch or given as an assignment.
+- No migration.
+
+## 9. The passage bank (exam course step 3a)
+
+- **Where passages live.** `src/passages/` (`ten.js`, `ten-long.js`, `drills.js`, and `index.js`, the registry).
+  `src/` is not uploaded as a public file (`.assetsignore`), so a passage reaches a browser only through
+  `GET /api/exams/passages?mode=<test or drill>` (public, `no-store`), which sends the set with each passage's
+  counts. The old public `shared/exam-passages.js` is gone. `shared/exam-rules.js` has no passages of its own:
+  the Worker registers its built-in ones (`usePassages()`), the page the ones it fetched, and `score()` takes the
+  passage itself. Server modules ask `src/exam-passage-store.js` (`listPassages`, `findPassage`), so passages
+  kept elsewhere can join the built-in ones.
+- **The page** fetches a test's passages when the learner points at or focuses its card (so Start is usually
+  instant), or on the click; a deep link (`?test=`) and a scheduled test fetch first, then start.
+- **Sets** (by `MODES[mode].set`): `ssc` 30 passages of 1,780 to 1,900 key depressions (SSC's master passage is
+  about 1,750); `dest` 30 of 2,180 to 2,350 (DEST and DEO: 2,000 to 2,200); `cpct` 30 pairs, a 10-minute passage
+  then a data entry one (about 4,000); `drill` the 7 drills. The 53 new passages (s5 to s30, d4 to d30) are
+  original, in 4 to 6 paragraphs, with figures, dates and amounts; s1 to s4 and d1 to d3 are unchanged, and c1 to
+  c4 keep their pairs (saved results and scheduled tests name passages by id).
+- **Free sample.** The first two passages of each set carry `sample: true` (s1, s2, d1, d2, c1, c2). Nothing is
+  locked yet: that is step 4b (§12).
+- `tests/exams.test.mjs` checks every passage's size for its test, plain ASCII, single spaces and one new line
+  between paragraphs, paragraphs in the new ones, figures in the data entry ones, unique ids and titles, and
+  the samples. Add a passage: give it the next id, run the tests, and check its counts.
 - No migration.
 

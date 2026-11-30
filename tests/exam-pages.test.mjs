@@ -7,7 +7,7 @@ import { makeEnv } from './server.mjs';
 import worker from '../src/index.js';
 import { EXAM_PAGES, GUIDES } from '../src/pages/public/exam-seo.js';
 import { EXAMPLE } from '../src/pages/public/guide-ssc-marking.js';
-import '../shared/exam-passages.js';
+import '../src/passages/index.js';
 import '../shared/exam-rules.js';
 
 const X = globalThis.TC_EXAMS;

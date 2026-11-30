@@ -6,6 +6,7 @@
 // practice guides on Backspace being off (the rule book doesn't cover it, and the page says so).
 // The practice test is shared/exam-rules.js 'cpct'.
 import { icon } from '../../layout.js';
+import { builtIn } from '../../passages/index.js';
 import { factsTable, dataTable, faqSection, practiceNote, related } from './exam-seo.js';
 
 export const meta = {
@@ -81,7 +82,7 @@ export default `
         <li>${icon('check')}<span>Two passages, about 4,000 key depressions, so you never run out of text.</span></li>
         <li>${icon('check')}<span>It passes you at 30 net words a minute over the full 15 minutes.</span></li>
         <li>${icon('info')}<span>English only: TypeCraft doesn't teach Hindi typing yet.</span></li>
-        <li>${icon('info')}<span>On your own computer and keyboard, with passages written by TypeCraft.</span></li>
+        <li>${icon('info')}<span>On your own computer and keyboard, with ${builtIn('cpct').length} passages written by TypeCraft.</span></li>
       </ul>
       <div class="actions" style="margin-top:16px"><a class="btn btn-primary btn-sm" href="/exam-practice?test=cpct">${icon('play')} Start the practice test</a></div>
     </div>

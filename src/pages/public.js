@@ -73,7 +73,7 @@ export const PAGES = [
   { meta: typingTestMeta, body: typingTest, scripts: ['/site/js/typing-test.js'], jsonld: () => faqJsonLd(typingTestFaq) },
   { meta: tenMinuteMeta, body: tenMinute, scripts: ['/site/js/typing-test.js'], jsonld: examLd(tenMinuteMeta, tenMinuteFaq) },
   { meta: examPracticeMeta, body: examPractice,
-    scripts: ['/shared/exam-passages.js', '/shared/exam-rules.js', '/site/js/pages-kit.js', '/js/rewards-ui.js', '/site/js/exam-practice.js'] },
+    scripts: ['/shared/exam-rules.js', '/site/js/pages-kit.js', '/js/rewards-ui.js', '/site/js/exam-practice.js'] },
   { meta: sscChslMeta, body: sscChsl, scripts: [], jsonld: examLd(sscChslMeta, sscChslFaq) },
   { meta: sscDestMeta, body: sscDest, scripts: [], jsonld: examLd(sscDestMeta, sscDestFaq) },
   { meta: cpctMeta, body: cpct, scripts: [], jsonld: examLd(cpctMeta, cpctFaq) },
