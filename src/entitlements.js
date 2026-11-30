@@ -14,6 +14,8 @@
 // from a package only changes what new buyers get.
 // A seat in an institute (migration 0009, docs/INSTITUTES.md §3) counts like a period of its package that
 // ends with the institute's term: ent.seats lists them.
+// Full exam practice (the 'exams.full' feature and limits.examSaves, migration 0020, docs/EXAM-MODES.md §12) follows
+// the package as it is now, like lessons: a plan bought before it existed gets it once its package includes it.
 import '../shared/course-meta.js';
 import '../shared/lesson-access.js';
 import { nowIso } from './http.js';
@@ -28,7 +30,7 @@ export const FIRST5 = META.ORDER.slice(0, 5);
 const ALWAYS_OPEN = new Set(A.ALWAYS_OPEN);
 
 // Used only if the 'free' package row is missing (it is seeded by migration 0003).
-export const FREE = { plan: 'free', planName: 'Free', expiresAt: null, features: ['lessons.first5', 'arcade.daily', 'tests.basic'], limits: { lessons: 'first5', dailyTests: 3, historyDays: 7 } };
+export const FREE = { plan: 'free', planName: 'Free', expiresAt: null, features: ['lessons.first5', 'arcade.daily', 'tests.basic'], limits: { lessons: 'first5', dailyTests: 3, historyDays: 7, examSaves: 5 } };
 
 const parse = (text, def) => { try { const v = JSON.parse(text); return v == null ? def : v; } catch { return def; } };
 
@@ -40,6 +42,9 @@ export function mergeLimits(a, b) {
     const x = a[k], y = b[k];
     out[k] = x === null || y === null ? null : Math.max(Number(x) || 0, Number(y) || 0);
   }
+  // saved exam results a day: a plan that doesn't say leaves the other's limit as it is
+  const x = a.examSaves, y = b.examSaves;
+  if (x !== undefined || y !== undefined) out.examSaves = x === undefined ? y : y === undefined ? x : x === null || y === null ? null : Math.max(Number(x) || 0, Number(y) || 0);
   return out;
 }
 
@@ -78,7 +83,7 @@ export async function entitlementsFor(env, userId, now = nowIso()) {
   const [seats, [freeRes, subsRes, rulesRes], overrides] = await Promise.all([seatsFor(env, userId, now), DB.batch([
     DB.prepare("SELECT id, name, features, limits FROM packages WHERE id = 'free'"),
     DB.prepare(`SELECT s.id, s.package_id, s.status, s.source, s.starts_at, s.expires_at, s.features, s.limits,
-                       p.name AS package_name, p.display_order, p.limits AS package_limits
+                       p.name AS package_name, p.display_order, p.limits AS package_limits, p.features AS package_features
                   FROM user_subscriptions s JOIN packages p ON p.id = s.package_id
                  WHERE s.user_id = ?1 AND s.status = 'active' AND (s.expires_at IS NULL OR s.expires_at > ?2)
                  ORDER BY s.starts_at`).bind(userId, now),
@@ -102,9 +107,13 @@ export async function entitlementsFor(env, userId, now = nowIso()) {
     if (s.expires_at == null) lifetime = true;
     else if (!latest || s.expires_at > latest) latest = s.expires_at;
     for (const f of parse(s.features, [])) features.add(f);
-    const bought = parse(s.limits, {});
-    // what it was bought with, plus any lessons its package has gained since
-    ent.limits = mergeLimits(ent.limits, { ...bought, lessons: A.union(bought.lessons, parse(s.package_limits, {}).lessons) });
+    // full exam practice follows the package as it is now (bought before it existed, or since added)
+    if (parse(s.package_features, []).includes('exams.full')) features.add('exams.full');
+    const bought = parse(s.limits, {}), now = parse(s.package_limits, {});
+    // what it was bought with, plus any lessons its package has gained since; the exam saves limit as the package has it,
+    // if it was bought before there was one
+    ent.limits = mergeLimits(ent.limits, { ...bought, lessons: A.union(bought.lessons, now.lessons),
+      ...(bought.examSaves === undefined && now.examSaves !== undefined ? { examSaves: now.examSaves } : {}) });
     if (!best || s.display_order > best.display_order) best = s;
   }
   // a seat in an institute counts like a plan period that ends with the institute's term

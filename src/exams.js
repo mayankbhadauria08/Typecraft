@@ -7,7 +7,13 @@
 //   GET  /api/me/certificates                  signed in   every certificate (course speed certificates and passed tests) with its code
 //   PUT  /api/me/certificates/:code            signed in   { shared } stop or start sharing one
 //   GET  /api/certificates/:code               public      what a code certifies (name, result, date)
-//   GET  /api/exams/passages?mode=             public      a test's passages (or the drills'), with their counts
+//   GET  /api/exams/passages?mode=             public      a test's passages (or the drills'), with their counts; a passage the
+//                                                          learner's plan doesn't include comes as its title only (§12)
+//   GET  /api/exams/access                     public      each test's access ('open' | 'plans' | 'closed') and the learner's plan
+//
+// Exam access (docs/EXAM-MODES.md §12, src/exam-access.js): a test open to everyone (the default) saves up to 20
+// results a day; a test that follows the plans gives Free its sample passages and plan.saves results a day; a closed
+// test saves nothing. A result for the learner's own scheduled test (started, not yet in) is always taken.
 //
 // The typed text is marked here and never stored. Codes are random (60 bits): a certificate can only
 // be looked up by someone the holder gave the code to.
@@ -18,13 +24,15 @@
 import { countsOf } from './passages/index.js';
 import { listPassages, findPassage } from './exam-passage-store.js';
 import { HttpError, json, readJson, fieldError, nowIso, clientIp } from './http.js';
-import { requireSession, hitLimit, tooMany } from './session.js';
+import { requireSession, getSession, hitLimit, tooMany } from './session.js';
 import { todayOf } from './api.js';
-import { countResult } from './institute-tests.js';
+import { countResult, openBatchTestFor } from './institute-tests.js';
 import { withMarks, OWN_PASS, MARKS_JOIN, figureOf } from './exam-marks.js';
+import { DAILY_SAVES, examRules, stateOf, planOf, mayType, FEATURE } from './exam-access.js';
+import { planResponse } from './billing.js';
 
 const X = globalThis.TC_EXAMS;
-export const DAILY_SAVES = 20;
+export { DAILY_SAVES };
 export const MAX_GROSS_WPM = 200;
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // no I, O, 0 or 1
 const LEVELS = ['20', '30', '40', '50', '60'];
@@ -84,6 +92,18 @@ export async function postResult(request, env) {
   if (!res.ok) throw fieldError({ [res.field]: res.message });
   if (res.grossWpm > MAX_GROSS_WPM) throw new HttpError(400, 'implausible', "That result can't be right: it is faster than anyone types. Please take the test again.");
   if (!res.typedWords) throw fieldError({ typed: 'Nothing was typed.' });
+  // exam access (§12): the learner's own scheduled test is always taken and never counts towards a daily limit
+  const state = stateOf(await examRules(env), body.mode);
+  const own = batchTestId ? await openBatchTestFor(env, user.id, batchTestId) : null;
+  const forTest = !!(own && own.mode === body.mode && own.passageId === p.id);
+  let saves = DAILY_SAVES;
+  if (forTest) saves = null;
+  else if (state === 'closed') throw new HttpError(403, 'exam_closed', "This test is closed for now, so its results can't be saved.");
+  else if (state === 'plans') {
+    const plan = await planOf(env, user.id);
+    if (!mayType(state, plan, p)) return planResponse('plan_required', "This passage is in the full set of exam practice passages, which your plan doesn't include. The sample passages are free.", FEATURE);
+    saves = plan.saves;
+  }
   const day = todayOf(body.today);
   const DB = env.DB;
   return ready(async () => {
@@ -99,7 +119,10 @@ export async function postResult(request, env) {
         return json({ saved: false, duplicate: true, result: resultView(dup.results[0]), verdict: X.verdict(scored), ...extra,
           ...(batchTestId ? { batchTest: await countResult(env, user.id, batchTestId, dup.results[0]) } : {}) });
       }
-      if (used.results[0].n >= DAILY_SAVES) throw new HttpError(429, 'daily_limit', `You've saved ${DAILY_SAVES} exam results today. Your result is shown, but it can't be kept until tomorrow.`);
+      if (saves !== null && used.results[0].n >= saves) {
+        throw new HttpError(429, 'daily_limit', saves === DAILY_SAVES ? `You've saved ${DAILY_SAVES} exam results today. Your result is shown, but it can't be kept until tomorrow.`
+          : `Your plan keeps ${saves} exam result${saves === 1 ? '' : 's'} a day, and today's are saved. Your result is shown, but it can't be kept until tomorrow. Plans with full exam practice have no daily limit.`);
+      }
       const now = nowIso();
       const row = {
         id: body.id, user_id: user.id, mode: res.mode, passage_id: res.passageId, seconds: res.seconds, strokes: res.strokes,
@@ -120,7 +143,7 @@ export async function postResult(request, env) {
       // the same id from another account: refuse rather than mix them up
       if (!ins.meta || !ins.meta.changes) throw new HttpError(409, 'id_taken', 'That result was already saved. Please take the test again.');
       const saved = { ...row, ...(marks ? { passed_own: scored.passed ? 1 : 0 } : {}) };
-      return json({ saved: true, result: resultView(saved), verdict: X.verdict(scored), ...extra, today: { date: day, used: used.results[0].n + 1, limit: DAILY_SAVES },
+      return json({ saved: true, result: resultView(saved), verdict: X.verdict(scored), ...extra, today: { date: day, used: used.results[0].n + 1, limit: saves },
         ...(batchTestId ? { batchTest: await countResult(env, user.id, batchTestId, row) } : {}) }, 201);
     });
   }, NOT_READY_SAVE);
@@ -294,14 +317,38 @@ export async function getCertificate(request, env, ctx, params) {
 export async function getPassages(request, env) {
   const mode = new URL(request.url).searchParams.get('mode') || '';
   if (!X.isTest(mode) && mode !== 'drill') throw new HttpError(404, 'not_found', 'There is no such test.');
+  const state = stateOf(await examRules(env), mode);
+  if (state === 'closed') return json({ mode, state, full: false, passages: [] }, 200, { 'Cache-Control': 'no-store' });
+  let plan = null;
+  if (state === 'plans') { const s = await getSession(env, request); plan = s ? await planOf(env, s.user.id) : null; }
   const list = await listPassages(env, mode);
-  return json({ mode, passages: list.map((p) => ({ id: p.id, ...(p.version ? { version: p.version } : {}), title: p.title, text: p.text, sample: !!p.sample,
-    ...(p.trains ? { trains: p.trains } : {}), ...countsOf(p) })) },
-    200, { 'Cache-Control': 'no-store' });
+  // a passage the plan doesn't include: its title only, so the page can say what the full set holds
+  return json({ mode, state, full: state === 'open' || !!(plan && plan.full), passages: list.map((p) => (mayType(state, plan, p)
+    ? { id: p.id, ...(p.version ? { version: p.version } : {}), title: p.title, text: p.text, sample: !!p.sample, ...(p.trains ? { trains: p.trains } : {}), ...countsOf(p) }
+    : { id: p.id, title: p.title, sample: false, locked: true, ...countsOf(p) })) },
+  200, { 'Cache-Control': 'no-store' });
+}
+
+/* ---------------- GET /api/exams/access (public) ---------------- */
+// Each test's access, and, when a test follows the plans, what the learner's plan gives: the page marks the cards.
+export async function getAccess(request, env) {
+  const stored = await examRules(env);
+  const exams = Object.fromEntries(X.ORDER.map((m) => [m, stateOf(stored, m)]));
+  const plans = Object.values(exams).includes('plans');
+  const s = plans ? await getSession(env, request) : null;
+  const plan = s ? await planOf(env, s.user.id) : null;
+  // for the tests that follow the plans: how many passages are free, of how many
+  const counts = {};
+  for (const m of X.ORDER.filter((x) => exams[x] === 'plans')) {
+    const list = await listPassages(env, m);
+    counts[m] = { samples: list.filter((p) => p.sample).length, total: list.length };
+  }
+  return json({ exams, counts, signedIn: plans ? !!s : null, full: plan ? plan.full : null, saves: plan ? plan.saves : null }, 200, { 'Cache-Control': 'no-store' });
 }
 
 export const ROUTES = {
   'GET /api/exams/passages': getPassages,
+  'GET /api/exams/access': getAccess,
   'POST /api/exams/results': postResult,
   'GET /api/exams/results': getResults,
   'GET /api/me/certificates': getMyCertificates,

@@ -402,7 +402,7 @@ test('packages: the list with customers and 30-day sales; money only with revenu
   await K.order(buyer, 'premium', { amountPaise: 39900, createdAt: inDays(-40) });            // older than 30 days
   const asAdmin = (await admin('GET', '/api/console/packages')).body;
   assert.deepEqual(asAdmin.items.map((p) => p.id), ['free', 'starter', 'pro', 'premium', 'lifetime']);
-  assert.equal(asAdmin.features.length, 13);
+  assert.equal(asAdmin.features.length, 14);
   const premium = asAdmin.items.find((p) => p.id === 'premium');
   assert.deepEqual(premium.sales30, { orders: 1, grossPaise: 39900 });
   assert.equal(premium.featureLabels.length, premium.features.length);

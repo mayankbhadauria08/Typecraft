@@ -18,7 +18,7 @@ const A = globalThis.TC_ACCESS;
 export const LESSON_FEATURES = ['lessons.first5', 'lessons.all'];
 
 const parse = (text, def) => { try { const v = JSON.parse(text); return v == null ? def : v; } catch { return def; } };
-export const LIMIT_KEYS = ['lessons', 'dailyTests', 'historyDays'];
+export const LIMIT_KEYS = ['lessons', 'dailyTests', 'historyDays', 'examSaves'];
 export const ID_RE = /^[a-z][a-z0-9-]{1,30}$/;
 /** Ids a new package cannot have: the console's own addresses use them. */
 export const RESERVED_IDS = ['new', 'free'];
@@ -33,7 +33,7 @@ export function packageFields(p) {
 
 /** What a new package starts from: off sale until someone puts it on sale. */
 export const NEW_PACKAGE = {
-  name: '', description: '', pricePaise: 0, validityDays: 30, features: [], limits: { lessons: 'first5', dailyTests: 3, historyDays: 7 },
+  name: '', description: '', pricePaise: 0, validityDays: 30, features: [], limits: { lessons: 'first5', dailyTests: 3, historyDays: 7, examSaves: null },
   highlight: false, active: false, displayOrder: 10,
 };
 
@@ -67,6 +67,7 @@ export function checkPackage(id, cur, body, keys) {
     else if (!A.check(L.lessons).ok) f.limits = A.check(L.lessons).error;
     else if (!okN(L.dailyTests, 10000)) f.limits = 'limits.dailyTests must be a whole number or null (unlimited).';
     else if (!okN(L.historyDays, 3650) || L.historyDays === 0) f.limits = 'limits.historyDays must be 1–3650 or null (all history).';
+    else if (L.examSaves !== undefined && !okN(L.examSaves, 1000)) f.limits = 'limits.examSaves must be a whole number or null (unlimited).';
   }
   if (typeof v.highlight !== 'boolean') f.highlight = 'highlight must be true or false.';
   if (typeof v.active !== 'boolean') f.active = 'active must be true or false.';
@@ -75,7 +76,9 @@ export function checkPackage(id, cur, body, keys) {
   if (Object.keys(f).length) return { v, fields: f, changed: [] };
   v.name = v.name.trim();
   v.description = v.description.trim();
-  v.limits = { lessons: A.check(L.lessons).value, dailyTests: L.dailyTests ?? null, historyDays: L.historyDays ?? null };
+  // saved exam results a day (when a test follows the plans, docs/EXAM-MODES.md §12): kept as it was if not sent
+  const examSaves = L.examSaves !== undefined ? L.examSaves : cur.limits && cur.limits.examSaves !== undefined ? cur.limits.examSaves : null;
+  v.limits = { lessons: A.check(L.lessons).value, dailyTests: L.dailyTests ?? null, historyDays: L.historyDays ?? null, examSaves };
   // the lesson features follow the lessons: 'lessons.all' for every lesson, 'lessons.first5' for the first five
   const lessonFeature = v.limits.lessons === 'all' ? 'lessons.all' : v.limits.lessons === 'first5' ? 'lessons.first5' : null;
   v.features = v.features.filter((k) => !LESSON_FEATURES.includes(k));

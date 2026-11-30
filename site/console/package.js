@@ -65,6 +65,7 @@
     F('validityDays').disabled = !canEdit || F('noEnd').checked;
     F('dailyTests').disabled = !canEdit || F('noTestLimit').checked;
     F('historyDays').disabled = !canEdit || F('allHistory').checked;
+    F('examSaves').disabled = !canEdit || F('noExamLimit').checked;
     if (id === 'free') { F('price').disabled = true; F('noEnd').disabled = true; F('active').disabled = true; F('validityDays').disabled = true; }
   }
   function fill(p, list) {
@@ -81,6 +82,9 @@
     F('noTestLimit').checked = p.limits.dailyTests === null;
     F('historyDays').value = p.limits.historyDays === null || p.limits.historyDays === undefined ? '' : String(p.limits.historyDays);
     F('allHistory').checked = p.limits.historyDays === null;
+    // saved exam results a day: a package from before the limit existed has none (no limit)
+    F('examSaves').value = p.limits.examSaves === null || p.limits.examSaves === undefined ? '' : String(p.limits.examSaves);
+    F('noExamLimit').checked = p.limits.examSaves === null || p.limits.examSaves === undefined;
     F('active').checked = !!p.active;
     F('highlight').checked = !!p.highlight;
     F('displayOrder').value = String(p.displayOrder);
@@ -192,9 +196,11 @@
     var history = F('allHistory').checked ? null : whole(F('historyDays').value);
     if (Number.isNaN(tests)) fields.dailyTests = 'Enter a whole number, or tick No daily limit.';
     if (Number.isNaN(history)) fields.historyDays = 'Enter a whole number of days, or tick All history.';
+    var exams = F('noExamLimit').checked ? null : whole(F('examSaves').value);
+    if (Number.isNaN(exams)) fields.examSaves = 'Enter a whole number, or tick No daily limit on exam results.';
     var lessons = lessonsValue();
     if (lessons === null) fields.lessons = 'Choose at least one level or lesson, or another option.';
-    body.limits = { lessons: lessons, dailyTests: tests, historyDays: history };
+    body.limits = { lessons: lessons, dailyTests: tests, historyDays: history, examSaves: exams };
     body.highlight = F('highlight').checked;
     var order = whole(F('displayOrder').value);
     if (isNaN(order)) fields.displayOrder = 'Enter a whole number.'; else body.displayOrder = order;
@@ -232,7 +238,7 @@
       if (Object.keys(c.fields).length) { showErrors(c.fields); return; }
       save(c.body);
     });
-    ['noEnd', 'noTestLimit', 'allHistory'].forEach(function (n) { F(n).addEventListener('change', sync); });
+    ['noEnd', 'noTestLimit', 'allHistory', 'noExamLimit'].forEach(function (n) { F(n).addEventListener('change', sync); });
     form.addEventListener('input', function (e) { if (e.target.name && byId('f-' + e.target.name + '-err')) showError(e.target.name, ''); });
   }
 
@@ -249,7 +255,7 @@
     if (!id) {
       return AC.api('GET', '/api/console/packages').then(function (d) {
         ready();
-        fill({ id: null, name: '', description: '', pricePaise: 0, validityDays: 30, features: [], limits: { lessons: 'first5', dailyTests: 3, historyDays: 7 },
+        fill({ id: null, name: '', description: '', pricePaise: 0, validityDays: 30, features: [], limits: { lessons: 'first5', dailyTests: 3, historyDays: 7, examSaves: null },
           highlight: false, active: false, displayOrder: (d.items.reduce(function (m, p) { return Math.max(m, p.displayOrder); }, 0) || 0) + 1 }, d.features);
         F('price').value = '';
         F('name').focus();
