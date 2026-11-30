@@ -25,6 +25,16 @@ import sscChsl, { meta as sscChslMeta, faq as sscChslFaq } from './public/ssc-ch
 import sscDest, { meta as sscDestMeta, faq as sscDestFaq } from './public/ssc-dest-typing-test.js';
 import cpct, { meta as cpctMeta, faq as cpctFaq } from './public/cpct-typing-test.js';
 import tenMinute, { meta as tenMinuteMeta, faq as tenMinuteFaq } from './public/ten-minute-typing-test.js';
+// the exam pages added with the twelve practice tests (docs/EXAM-MODES.md §11)
+import * as rrbNtpc from './public/rrb-ntpc-typing-test.js';
+import * as capfHcm from './public/capf-hcm-typing-test.js';
+import * as epfoSsa from './public/epfo-ssa-typing-test.js';
+import * as scJca from './public/supreme-court-jca-typing-test.js';
+import * as delhiPolice from './public/delhi-police-hcm-typing-test.js';
+import * as ddaJsa from './public/dda-jsa-typing-test.js';
+import * as dsssb from './public/dsssb-typing-test.js';
+import * as upsssc from './public/upsssc-typing-test.js';
+const MORE_EXAMS = [rrbNtpc, capfHcm, epfoSsa, scJca, delhiPolice, ddaJsa, dsssb, upsssc];
 import guides, { meta as guidesMeta } from './public/guides.js';
 import guideMarking, { meta as guideMarkingMeta } from './public/guide-ssc-marking.js';
 import guideKdph, { meta as guideKdphMeta } from './public/guide-key-depressions.js';
@@ -77,6 +87,7 @@ export const PAGES = [
   { meta: sscChslMeta, body: sscChsl, scripts: [], jsonld: examLd(sscChslMeta, sscChslFaq) },
   { meta: sscDestMeta, body: sscDest, scripts: [], jsonld: examLd(sscDestMeta, sscDestFaq) },
   { meta: cpctMeta, body: cpct, scripts: [], jsonld: examLd(cpctMeta, cpctFaq) },
+  ...MORE_EXAMS.map((m) => ({ meta: m.meta, body: m.default, scripts: [], jsonld: examLd(m.meta, m.faq) })),
   { meta: guidesMeta, body: guides, scripts: [] },
   { meta: guideMarkingMeta, body: guideMarking, scripts: [], jsonld: guideLd(guideMarkingMeta) },
   { meta: guideKdphMeta, body: guideKdph, scripts: [], jsonld: guideLd(guideKdphMeta) },

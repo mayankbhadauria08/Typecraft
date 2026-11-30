@@ -78,7 +78,7 @@ export default `
     <div class="card">
       <h3>Our practice test, next to the real one</h3>
       <ul class="ticks" style="font-size:15px">
-        <li>${icon('check')}<span>15 minutes of English typing, with Backspace switched off.</span></li>
+        <li>${icon('check')}<span>15 minutes of English typing, with Backspace switched off, after a 5-minute mock round if you want one, as in CPCT.</span></li>
         <li>${icon('check')}<span>Two passages, about 4,000 key depressions, so you never run out of text.</span></li>
         <li>${icon('check')}<span>It passes you at 30 net words a minute over the full 15 minutes.</span></li>
         <li>${icon('info')}<span>English only: TypeCraft doesn't teach Hindi typing yet.</span></li>

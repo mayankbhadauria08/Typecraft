@@ -140,9 +140,11 @@
     const tried = t.exams.filter((x) => Object.keys(x.modes).length);
     if (!tried.length) K.mount($('#ib-exams'), h('p', { class: 'muted', text: 'No exam practice tests saved by these students yet.' }));
     else {
+      // a column for each test someone in the batch has taken (there are twelve)
+      const modes = t.examModes.filter((m) => tried.some((x) => x.modes[m.id]));
       K.mount($('#ib-exams'), K.table([
         { label: 'Student', value: (x) => x.name },
-        ...t.examModes.map((m) => ({ label: m.short, value: (x) => {
+        ...modes.map((m) => ({ label: m.short, value: (x) => {
           const r = x.modes[m.id];
           return r ? [`${r.best} wpm`, ' ', r.passed ? K.badge('active', 'Passed') : K.badge('created', `${r.tries} tr${r.tries === 1 ? 'y' : 'ies'}`)] : '—';
         } })),

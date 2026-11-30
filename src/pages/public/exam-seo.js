@@ -13,7 +13,15 @@ export const CHECKED_TEXT = '30 November 2026';
 export const EXAM_PAGES = [
   { path: '/ssc-chsl-typing-test', name: 'SSC CHSL typing test', about: 'LDC and JSA: 35 words a minute in English, 10 minutes' },
   { path: '/ssc-dest-typing-test', name: 'SSC DEST and DEO skill test', about: '8,000 key depressions an hour, 15 minutes' },
+  { path: '/rrb-ntpc-typing-test', name: 'RRB NTPC typing test', about: '30 wpm in 10 minutes: 5% forgiven, then 10 words off each mistake' },
   { path: '/cpct-typing-test', name: 'MP CPCT typing test', about: '30 net words a minute in English, 15 minutes, no Backspace' },
+  { path: '/delhi-police-hcm-typing-test', name: 'Delhi Police HCM typing test', about: 'A printed passage, 30 wpm, and up to 25 marks' },
+  { path: '/upsssc-typing-test', name: 'UPSSSC typing test', about: 'Junior Assistant: 5 minutes each in English and Hindi' },
+  { path: '/dda-jsa-typing-test', name: 'DDA JSA typing test', about: 'A 2-minute trial, then 35 wpm with 10 words off each mistake' },
+  { path: '/capf-hcm-typing-test', name: 'CAPF HCM typing test', about: 'CRPF, BSF, CISF: 10,500 key depressions an hour' },
+  { path: '/epfo-ssa-typing-test', name: 'EPFO SSA typing test', about: '35 wpm in 10 minutes, corrections allowed' },
+  { path: '/dsssb-typing-test', name: 'DSSSB LDC typing test', about: '35 wpm in English or 30 in Hindi, 10 minutes' },
+  { path: '/supreme-court-jca-typing-test', name: 'Supreme Court JCA typing test', about: '35 wpm after mistakes, mistakes up to 3%' },
   { path: '/10-minute-typing-test', name: '10-minute typing test', about: 'The length of the SSC typing test, with live speed' },
 ];
 export const GUIDES = [
@@ -35,7 +43,7 @@ export function related(except) {
     <h2 id="more-h" class="section-title">Exam pages and guides</h2>
     ${linkCards(EXAM_PAGES, except)}
     <div style="margin-top:16px">${linkCards(GUIDES, except)}</div>
-    <p class="muted" style="margin-top:16px">Or go straight to <a href="/exam-practice">exam practice</a>: three full-length tests, marked with full and half mistakes.</p>
+    <p class="muted" style="margin-top:16px">Or go straight to <a href="/exam-practice">exam practice</a>: twelve full-length tests, each marked the way its exam marks it.</p>
   </div>
 </section>`;
 }

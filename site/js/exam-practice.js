@@ -15,6 +15,8 @@
   if (!X) return;
   const intro = $('exIntro'), choose = $('exChoose'), test = $('exTest'), input = $('exInput'), result = $('exResult');
   let M = null, P = null, want = [], started = 0, timer = 0, finished = false, lastPassage = {};
+  // a trial round (DEST, DDA, RRB, CPCT): the test's screen for its trial minutes, not marked or saved
+  let trial = false;
   let me = null, mePromise = K.me().then((m) => { me = m; return m; });
   const fmt = (n, d) => K.num(n, d || 0);
   /* ---------- the learner's category: only for the pass line, kept in this browser ---------- */
@@ -47,15 +49,15 @@
     }
     return pending[mode];
   }
-  /** Fetches the test's passages if need be, then starts it. */
-  async function open(mode, passageId, btn) {
+  /** Fetches the test's passages if need be, then starts it (opts.trial: its trial round). */
+  async function open(mode, passageId, btn, opts) {
     if (btn) K.busy(btn, true);
     try { await setOf(mode); } catch (res) {
       if (btn) K.busy(btn, false);
       return K.toast(K.errMsg(res, "We couldn't load the passages. Please try again."), 'bad');
     }
     if (btn) K.busy(btn, false);
-    begin(mode, passageId);
+    begin(mode, passageId, opts);
   }
   // fetch as soon as a test or drill is pointed at or focused, so Start is usually instant
   const warm = (e) => { const b = e.target.closest && e.target.closest('[data-start]'); if (b) setOf(b.getAttribute('data-start')).catch(() => {}); };
@@ -75,16 +77,23 @@
   /** Paragraphs matter (and Tab starts one) when the test marks them and the passage has them. */
   const hasParas = () => !!(M && M.paragraphs && P && /\n/.test(P.text));
   /** Starts a test with the given passage (an object, as a batch test's start sends it), the one with that id, or a new one. */
-  function begin(mode, which) {
+  function begin(mode, which, opts) {
     M = X.MODES[mode];
+    trial = !!(opts && opts.trial && M.trial);
     P = which && typeof which === 'object' ? which : (which && X.passage(mode, which)) || pickPassage(mode);
     lastPassage[mode] = P.id; // "Take it again" gives another one
     want = X.words(P.text);
     started = 0; finished = false; clearInterval(timer); timer = 0;
-    $('exTestName').textContent = isDrill() ? 'Drill: ' + P.title : M.name;
-    $('exTestRules').textContent = M.minutes + ' minutes. ' + (M.backspace ? 'Backspace works.' : 'Backspace is turned off.') +
-      (M.wordLimit ? ' You can type as many words as the passage has.' : '') +
-      (isDrill() ? ' It trains ' + P.trains + '. Drills are not saved.' : ' Goal: ' + X.goalText(M.id, category) + '.');
+    $('exTestName').textContent = isDrill() ? 'Drill: ' + P.title : (trial ? 'Trial round: ' : '') + M.name;
+    $('exTestRules').textContent = trial
+      ? `${M.trial} minute${M.trial === 1 ? '' : 's'} to try the screen, as in the exam: ${M.backspace ? 'Backspace works' : 'Backspace is turned off'}. It isn't marked or saved; the test comes after.`
+      : M.minutes + ' minutes. ' + (M.backspace ? 'Backspace works.' : 'Backspace is turned off.') +
+        (M.wordLimit ? ' You can type as many words as the passage has.' : M.restart ? ' When you reach the end, start the passage again: every word counts.' : '') +
+        (M.paper ? ' In the exam the passage is printed: print it, or type from it as from a sheet.' : '') +
+        (isDrill() ? ' It trains ' + P.trains + '. Drills are not saved.' : ' Goal: ' + X.goalText(M.id, category) + '.') + (M.note ? ' ' + M.note : '');
+    $('exPrint').hidden = !M.paper;
+    $('exPassage').classList.toggle('ex-printed', !!M.paper);
+    endNoted = false;
     $('exPassageTitle').textContent = isDrill() ? '' : P.title;
     // a new line in the passage starts a paragraph: shown indented, where the Tab key goes
     if (/\n/.test(P.text)) K.mount($('exPassage'), P.text.split('\n').map((t) => h('p', { text: t })));
@@ -107,10 +116,13 @@
     test.hidden = true; result.hidden = true; choose.hidden = false; intro.hidden = false;
     window.scrollTo({ top: 0 });
   }
-  choose.addEventListener('click', (e) => { const b = e.target.closest('[data-start]'); if (b) open(b.getAttribute('data-start'), b.getAttribute('data-passage'), b); });
+  choose.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-start]');
+    if (b) open(b.getAttribute('data-start'), b.getAttribute('data-passage'), b, { trial: b.hasAttribute('data-trial') });
+  });
 
   /* ---------- the clock ---------- */
-  const limit = () => M.minutes * 60;
+  const limit = () => (trial ? M.trial : M.minutes) * 60;
   const elapsed = () => (started ? Math.min(limit(), (Date.now() - started) / 1000) : 0);
   function showClock() {
     $('exClock').textContent = clock(limit() - elapsed());
@@ -160,11 +172,29 @@
   ['mouseup', 'focus', 'select'].forEach((ev) => input.addEventListener(ev, () => {
     if (M && !M.backspace && !caretAtEnd()) input.setSelectionRange(input.value.length, input.value.length);
   }));
+  // the end of the passage, where the test has no word limit: RRB starts it again, the others carry on or submit
+  let endNoted = false;
   input.addEventListener('input', () => {
     if (finished) return;
     if (!started && input.value.length) start();
     if (M.wordLimit) showClock();
+    else if (!endNoted && X.words(input.value).length >= want.length && /\s$/.test(input.value)) {
+      endNoted = true;
+      note(M.restart ? 'The end of the passage: start it again from the beginning, as RRB allows. Those words count too.'
+        : "That's the whole passage. Submit when you're ready: words after it count as extra words.");
+    }
   });
+
+  /* ---------- the passage on paper (Delhi Police, SSC DEO Part A) ---------- */
+  $('exPrint').addEventListener('click', () => {
+    let sheet = $('exPrintSheet');
+    if (!sheet) { sheet = h('div', { id: 'exPrintSheet', class: 'ex-print-sheet' }); document.body.appendChild(sheet); }
+    K.mount(sheet, h('h1', { text: M.name + (P.title ? ': ' + P.title : '') }), P.text.split('\n').map((t) => h('p', { text: t })),
+      h('p', { class: 'ex-print-foot', text: 'TypeCraft exam practice · ' + location.host + '/exam-practice' }));
+    document.body.classList.add('ex-printing');
+    window.print();
+  });
+  window.addEventListener('afterprint', () => { document.body.classList.remove('ex-printing'); if (!finished && started) input.focus(); });
   window.addEventListener('beforeunload', (e) => { if (started && !finished) { e.preventDefault(); e.returnValue = ''; } });
 
   $('exSubmit').addEventListener('click', async () => {
@@ -238,6 +268,8 @@
     const forBatch = batchRun;
     batchRun = false; // "Take it again" afterwards is practice
     test.hidden = true; result.hidden = false;
+    if (trial && r.ok) return trialOver(r);
+    $('exAgain').hidden = false;
     if (!r.ok) { verdictBox({ passed: false, text: r.message }); K.mount($('exStats')); K.mount($('exSave')); K.mount($('exCert')); $('exWorkingWrap').hidden = true; return; }
     $('exResultH').textContent = (isDrill() ? 'Drill: ' + P.title : M.name) + ': your result';
     verdictBox(X.verdict(r));
@@ -247,6 +279,24 @@
     K.mount($('exCert'));
     result.focus();
     save(r, typed, forBatch, P.version);
+  }
+
+  /** The trial round's summary: what it showed, nothing marked or saved, and the test to start. */
+  function trialOver(r) {
+    $('exResultH').textContent = 'Trial round: ' + M.name;
+    const b = $('exBadge'); b.className = 'badge badge-muted'; b.textContent = 'Trial';
+    const box = $('exVerdict'); box.className = 'alert alert-info';
+    box.textContent = "The trial round is over. It isn't marked or saved: the mistakes below are only for you to see.";
+    K.mount($('exStats'), [tile('Gross speed', fmt(r.grossWpm, 1), 'words a minute'), tile('Mistakes', fmt(r.mistakes, 1), r.full + ' full, ' + r.half + ' half'),
+      tile('Words typed', fmt(r.typedWords), 'of ' + fmt(r.passageWords) + ' in the passage'), tile('Time', clock(r.seconds), 'of the ' + M.trial + '-minute trial')]);
+    $('exWorkingWrap').hidden = true;
+    mistakes(r);
+    K.mount($('exSave'));
+    $('exAgain').hidden = true;
+    const go = h('button', { type: 'button', class: 'btn btn-primary', text: 'Start the test (' + M.minutes + ' minutes)', onclick: () => begin(M.id) });
+    K.mount($('exCert'), h('div', { class: 'actions' }, go,
+      h('button', { type: 'button', class: 'btn btn-ghost', text: 'Another trial round', onclick: () => begin(M.id, null, { trial: true }) })));
+    result.focus();
   }
 
   /* ---------- saving and certificates ---------- */
@@ -295,7 +345,9 @@
   function showCertificate(saved, code) {
     const name = (me && me.user && me.user.fullName) || '';
     const M2 = X.MODES[saved.mode];
-    const data = { name, wpm: Math.floor(saved.netWpm), accuracy: Math.max(0, Math.floor(100 - saved.mistakesPct)), seconds: M2.minutes * 60, date: saved.createdAt, code, verifyAt: location.host + '/verify' };
+    // the exams that take words off their own way show that speed (as the certificate check does)
+    const ownSpeed = ['forgiven', 'penalty', 'freeErrors', 'errorPctNet'].includes(M2.rule.kind);
+    const data = { name, wpm: Math.floor(ownSpeed ? saved.figure.value : saved.netWpm), accuracy: Math.max(0, Math.floor(100 - saved.mistakesPct)), seconds: M2.minutes * 60, date: saved.createdAt, code, verifyAt: location.host + '/verify' };
     const pic = h('div', { class: 'ex-cert-pic' });
     if (window.TC_REWARDS_UI) K.append(pic, [K.svg(TC_REWARDS_UI.certificate(data))]);
     const copy = h('button', { type: 'button', class: 'btn btn-ghost btn-sm', text: 'Copy the link' });

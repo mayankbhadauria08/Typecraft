@@ -72,7 +72,7 @@ export default `
     <div class="paths">
       <a class="path" href="/signup"><span class="card-icon">${icon('keyboard')}</span><span class="path-text"><b>I look at the keys</b><small>Start the course on the home row. {{free.badge}}.</small></span>${icon('arrowRight')}</a>
       <a class="path" href="/typing-test"><span class="card-icon">${icon('bolt')}</span><span class="path-text"><b>I want to type faster</b><small>Take a 1-minute test, then drill the keys that slow you.</small></span>${icon('arrowRight')}</a>
-      <a class="path" href="/exam-practice"><span class="card-icon brass">${icon('certificate')}</span><span class="path-text"><b>I have a typing exam</b><small>SSC, DEST and CPCT-style tests, marked like the real ones.</small></span>${icon('arrowRight')}</a>
+      <a class="path" href="/exam-practice"><span class="card-icon brass">${icon('certificate')}</span><span class="path-text"><b>I have a typing exam</b><small>SSC, RRB, CPCT, Delhi Police and more: twelve tests, each marked its exam's way.</small></span>${icon('arrowRight')}</a>
     </div>
   </div>
 </section>

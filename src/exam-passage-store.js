@@ -18,16 +18,21 @@ const missingTable = (err) => /no such table: exam_passages/i.test(String(err &&
 export const storedView = (r) => ({ id: r.id, version: r.version, mode: r.mode, title: r.title, text: r.text, owner: r.owner || null,
   status: r.status, sample: !!r.sample, createdBy: r.created_by || null, createdAt: r.created_at, stored: true });
 
-/** TypeCraft's own live passages for a test, newest version of each (kept a minute; a console change clears it). */
-async function extras(env, mode) {
-  if (!env || !env.DB || !X.isTest(mode)) return [];
-  return remember(env, 'exam-passages:' + mode, PUBLIC_DATA_TTL, async () => {
+/** TypeCraft's own live passages for every test, newest version of each, in one query (kept a minute; a console
+ *  change clears it): twelve tests would otherwise be twelve round trips to the database. */
+function liveExtras(env) {
+  return remember(env, 'exam-passages', PUBLIC_DATA_TTL, async () => {
     try {
-      const rows = (await env.DB.prepare(`SELECT p.* FROM exam_passages p WHERE p.mode = ?1 AND p.owner IS NULL AND p.status = 'live' AND ${LATEST}
-                                           ORDER BY p.created_at, p.id`).bind(mode).all()).results;
+      const rows = (await env.DB.prepare(`SELECT p.* FROM exam_passages p WHERE p.owner IS NULL AND p.status = 'live' AND ${LATEST}
+                                           ORDER BY p.created_at, p.id`).all()).results;
       return rows.map(storedView);
     } catch (err) { if (missingTable(err)) return []; throw err; }
   });
+}
+/** TypeCraft's own live passages for one test. */
+async function extras(env, mode) {
+  if (!env || !env.DB || !X.isTest(mode)) return [];
+  return (await liveExtras(env)).filter((p) => p.mode === mode);
 }
 
 /** The passages of a test (or of the drills), in order: the built-in ones, then TypeCraft's own live extras. */
