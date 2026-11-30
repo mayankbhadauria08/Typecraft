@@ -882,3 +882,9 @@ progress.meter::-moz-progress-bar { background: var(--accent); border-radius: 99
 .dialog-wide { width: min(640px, calc(100vw - 32px)); max-width: none; }
 .activity-facts { max-height: 60vh; overflow: auto; }
 .activity-facts dd { overflow-wrap: anywhere; }
+
+/* Exam passages (docs/EXAM-MODES.md §10) */
+.passage-builtins{margin:0 0 12px}
+.passage-version{border-top:1px solid var(--line);padding:10px 0}
+.passage-version summary{cursor:pointer;font-weight:500}
+.passage-text{margin:8px 0 0;text-indent:2em;line-height:1.6;max-width:72ch}

@@ -74,7 +74,12 @@ export async function postResult(request, env) {
   // the tests only: drills are practice on the page and never saved
   if (!X.isTest(body.mode)) throw fieldError({ mode: 'Unknown test.' });
   // marked against the server's own copy of the passage; the category only sets the pass line: used here, never stored
-  const p = typeof body.passageId === 'string' ? await findPassage(env, body.mode, body.passageId) : null;
+  // a passage kept in the database is marked against the version the learner typed, even if it was edited since
+  const version = Number.isInteger(body.passageVersion) ? body.passageVersion : null;
+  const p = typeof body.passageId === 'string' ? await findPassage(env, body.mode, body.passageId, version) : null;
+  const batchTestId = typeof body.batchTestId === 'string' && body.batchTestId ? body.batchTestId : null;
+  // an institute's own passage is only ever typed in its scheduled test
+  if (p && p.owner && !batchTestId) throw fieldError({ passageId: "That passage is for a batch's scheduled test. Start it from the test's box." });
   const res = X.score(body.mode, p || body.passageId, body.typed, Number(body.seconds), { path: typeof body.path === 'string' ? body.path : null, category: body.category });
   if (!res.ok) throw fieldError({ [res.field]: res.message });
   if (res.grossWpm > MAX_GROSS_WPM) throw new HttpError(400, 'implausible', "That result can't be right: it is faster than anyone types. Please take the test again.");
@@ -82,7 +87,6 @@ export async function postResult(request, env) {
   const day = todayOf(body.today);
   const DB = env.DB;
   return ready(async () => {
-    const batchTestId = typeof body.batchTestId === 'string' && body.batchTestId ? body.batchTestId : null;
     return withMarks(async (marks) => {
       const [dup, used] = await DB.batch([
         DB.prepare(`SELECT r.*${marks ? ', m.passed_own' : ''} FROM exam_results r ${MARKS_JOIN(marks)} WHERE r.id = ?1 AND r.user_id = ?2`).bind(body.id, user.id),
@@ -288,7 +292,8 @@ export async function getPassages(request, env) {
   const mode = new URL(request.url).searchParams.get('mode') || '';
   if (!X.isTest(mode) && mode !== 'drill') throw new HttpError(404, 'not_found', 'There is no such test.');
   const list = await listPassages(env, mode);
-  return json({ mode, passages: list.map((p) => ({ id: p.id, title: p.title, text: p.text, sample: !!p.sample, ...(p.trains ? { trains: p.trains } : {}), ...countsOf(p) })) },
+  return json({ mode, passages: list.map((p) => ({ id: p.id, ...(p.version ? { version: p.version } : {}), title: p.title, text: p.text, sample: !!p.sample,
+    ...(p.trains ? { trains: p.trains } : {}), ...countsOf(p) })) },
     200, { 'Cache-Control': 'no-store' });
 }
 

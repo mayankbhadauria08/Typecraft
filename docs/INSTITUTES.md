@@ -331,7 +331,8 @@ needs Razorpay's keys (test keys first). Bank transfer stays as it was.
 ## 16. Later (D6): a scheduled mock test — `src/institute-tests.js`, migration 0012
 
 - On a batch's page, **Scheduled tests › Schedule a test** (the batch's teachers and the admins): one of the
-  exam practice tests, a passage (or "pick one for me"), the day, the time it opens (India time), how long it
+  exam practice tests, a passage (or "pick one for me", or one the institute writes itself: docs/EXAM-MODES.md
+  §10; its words reach a student only once the test opens), the day, the time it opens (India time), how long it
   stays open (30 minutes to a whole day) and a note. Up to 20 waiting or open per batch; it can be cancelled.
 - Students of the batch see it on their dashboard (*Your batch › Scheduled tests*) and take it on the exam
   practice page (`/exam-practice?batchTest=…`), which fixes the passage and says who it is for and when it

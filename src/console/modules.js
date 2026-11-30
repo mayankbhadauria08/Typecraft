@@ -29,6 +29,7 @@ export const LAYERS = [
       { key: 'levels', label: 'Levels', icon: 'trend', path: '/course/levels', permission: 'course.view' },
       { key: 'lessons', label: 'Lessons', icon: 'keyboard', path: '/course/lessons', permission: 'course.view' },
       { key: 'exercises', label: 'Exercises', icon: 'target', path: '/course/exercises', permission: 'course.view' },
+      { key: 'exam-passages', label: 'Exam passages', icon: 'note', path: '/course/exam-passages', permission: 'exams.view' },
       { key: 'access-rules', label: 'Unlock conditions', icon: 'lock', path: '/unlock', permission: 'unlock.view' },
       { key: 'progress', label: 'Student progress', icon: 'history', path: '/progress', permission: 'progress.view' },
       { key: 'analytics', label: 'Learning analytics', icon: 'chart', path: '/learning-analytics', permission: 'analytics.view' },

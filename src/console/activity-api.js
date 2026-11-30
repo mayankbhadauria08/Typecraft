@@ -49,6 +49,8 @@ export const LABELS = {
   'refund.processed': 'A refund reached the customer', 'refund.failed': 'A refund failed', 'refund.recheck': 'Checked a refund with Razorpay',
   'order.paid': 'A payment was confirmed', 'checkout.bad_signature': 'A payment came back with a wrong signature', 'checkout.discount': 'A discount was used at checkout',
   'package.create': 'Created a package', 'package.update': 'Changed a package',
+  'course.passage_add': 'Added an exam passage', 'course.passage_edit': 'Edited an exam passage', 'course.passage_status': 'Changed an exam passage\'s status',
+  'institute.passage_add': 'An institute wrote its own exam passage',
   'course.draft': 'Changed a course draft', 'course.publish': 'Published course changes', 'course.discard': 'Threw away course drafts',
   'course.restore': 'Went back to an earlier course version', 'unlock.rule': 'Changed an unlock condition', 'unlock.progress': 'Changed when levels open',
   'campaign.create': 'Created a campaign', 'campaign.update': 'Changed a campaign', 'campaign.delete': 'Deleted a campaign', 'campaign.test': 'Sent a test campaign email',

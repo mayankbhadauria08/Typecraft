@@ -5,6 +5,9 @@ import { esc } from '../layout.js';
 import { icon } from './icons.js';
 import { CONSOLE_BASE } from './config.js';
 import { select, section, panel, lines, skeletonRows, recordFrame, listFrame } from './page-kit.js';
+import '../passages/index.js';
+
+const MODES_ = globalThis.TC_EXAMS.MODES, ORDER_ = globalThis.TC_EXAMS.ORDER;
 
 const COURSE = ['/shared/course-meta.js', '/js/course.js', '/shared/course-edits.js'];
 const has = (me, k) => me.permissions.includes(k);
@@ -137,6 +140,21 @@ ${edit ? `<div class="form-actions"><button type="submit" class="btn btn-primary
   });
 }
 
+/* ---------- Exam passages (docs/EXAM-MODES.md §10) ---------- */
+function examPassagesBody(me) {
+  return listFrame({
+    title: 'Exam passages',
+    sub: 'The passages of the exam practice tests. The built-in ones are in the code; add more here. An edit keeps the old version, so no one typing a passage is marked against the wrong text.',
+    action: has(me, 'exams.manage') ? `<button type="button" class="btn btn-primary" id="newPassage">${icon('note')}<span>New passage</span></button>` : '',
+    label: 'Find passages',
+    filters: select('owner', 'Whose', [['', "TypeCraft's own"], ['institutes', "Institutes' own"]]) +
+      select('mode', 'Test', [['', 'Every test'], ...ORDER_.map((m) => [m, MODES_[m].name])]) +
+      select('status', 'State', [['', 'Every state'], ['live', 'Live'], ['draft', 'Draft'], ['retired', 'Retired']]),
+    heads: [['Passage'], ['Test', 'col-wide'], ['Size', 'num col-wide'], ['Version', 'num col-fit'], ['State', 'col-fit']],
+    note: '<div id="builtIn" class="passage-builtins" aria-live="polite"></div>',
+  });
+}
+
 /* ---------- Student progress ---------- */
 function progressBody() {
   return listFrame({
@@ -213,6 +231,8 @@ export const LEARNING_PAGES = [
     permission: 'course.view', body: exercisesBody, scripts: ['course-kit.js', 'exercises.js'] },
   { key: 'exercises', match: /^\/course\/exercises\/([a-z][a-z0-9-]{1,39})$/, names: ['id'], title: 'Practice pack', crumbs: ['Learning operations', ['Exercises', '/course/exercises'], 'Practice pack'],
     permission: 'course.view', body: exerciseBody, scripts: ['/shared/course-meta.js', '/shared/course-edits.js', 'course-kit.js', 'exercise.js'] },
+  { key: 'exam-passages', path: '/course/exam-passages', title: 'Exam passages', crumbs: ['Learning operations', 'Exam passages'],
+    permission: 'exams.view', body: examPassagesBody, scripts: ['exam-passages.js'] },
   { key: 'course-modules', path: '/course/modules', title: 'Modules', crumbs: ['Learning operations', 'Modules'],
     permission: 'course.view', body: modulesBody, scripts: ['course-kit.js', 'levels.js'] },
 ];

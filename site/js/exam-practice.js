@@ -74,8 +74,12 @@
   const isDrill = () => M && M.id === 'drill';
   /** Paragraphs matter (and Tab starts one) when the test marks them and the passage has them. */
   const hasParas = () => !!(M && M.paragraphs && P && /\n/.test(P.text));
-  function begin(mode, passageId) {
-    M = X.MODES[mode]; P = (passageId && X.passage(mode, passageId)) || pickPassage(mode); want = X.words(P.text);
+  /** Starts a test with the given passage (an object, as a batch test's start sends it), the one with that id, or a new one. */
+  function begin(mode, which) {
+    M = X.MODES[mode];
+    P = which && typeof which === 'object' ? which : (which && X.passage(mode, which)) || pickPassage(mode);
+    lastPassage[mode] = P.id; // "Take it again" gives another one
+    want = X.words(P.text);
     started = 0; finished = false; clearInterval(timer); timer = 0;
     $('exTestName').textContent = isDrill() ? 'Drill: ' + P.title : M.name;
     $('exTestRules').textContent = M.minutes + ' minutes. ' + (M.backspace ? 'Backspace works.' : 'Backspace is turned off.') +
@@ -242,7 +246,7 @@
     mistakes(r);
     K.mount($('exCert'));
     result.focus();
-    save(r, typed, forBatch);
+    save(r, typed, forBatch, P.version);
   }
 
   /* ---------- saving and certificates ---------- */
@@ -254,14 +258,15 @@
   const WHY = { already: 'Your first result for this test is the one that counts; this one is saved as practice.', late: 'It came in too late to count for the test; it is saved as practice.',
     not_started: 'Start the test from the box at the top to take part; this result is saved as practice.', other_test: 'This was another passage, so it is saved as practice.',
     cancelled: 'Your teacher cancelled the test; this result is saved as practice.', not_yours: "You're not in this test's batch; this result is saved as practice." };
-  async function save(r, typed, forBatch) {
+  async function save(r, typed, forBatch, version) {
     if (isDrill()) return saveNote("Drills aren't saved: take one as often as you like.");
     if (!r.typedWords || r.seconds < 10) return saveNote('Type for longer to get a result worth saving.', forBatch ? ' Nothing was sent to your teacher.' : '');
     await mePromise;
     if (!me || !me.user) return saveNote('Want to keep your results and get a certificate when you meet the goal? ', h('a', { href: '/signup?next=%2Fexam-practice', text: 'Create a free account' }), '.');
     saveNote('Saving…');
-    const res = await K.api('POST', '/api/exams/results', { id: newId(), mode: r.mode, passageId: r.passageId, typed, seconds: r.seconds, path: r.path, today: K.today(),
-      category, ...(forBatch ? { batchTestId } : {}) });
+    // a passage kept in the database is marked against the version that was typed
+    const res = await K.api('POST', '/api/exams/results', { id: newId(), mode: r.mode, passageId: r.passageId, ...(version ? { passageVersion: version } : {}),
+      typed, seconds: r.seconds, path: r.path, today: K.today(), category, ...(forBatch ? { batchTestId } : {}) });
     if (!res.ok) return K.mount($('exSave'), K.alert(res.status === 429 || res.status === 503 ? 'info' : 'bad', K.errMsg(res, "We couldn't save this result.")));
     const saved = res.data.result;
     verdictBox(res.data.verdict);
@@ -361,11 +366,13 @@
       const btn = h('button', { type: 'button', class: 'btn btn-primary', text: mine.starts ? 'Start again' : 'Start the test' });
       btn.addEventListener('click', async () => {
         K.busy(btn, true);
-        const s = await K.api('POST', `/api/me/batch-tests/${encodeURIComponent(batchTestId)}/start`, {});
+        // the passage comes with the start (a teacher's own one is sent only while the test is open); the test's set is
+        // fetched alongside, for "Take it again" afterwards
+        const [s] = await Promise.all([K.api('POST', `/api/me/batch-tests/${encodeURIComponent(batchTestId)}/start`, {}), setOf(t.mode).catch(() => null)]);
         K.busy(btn, false);
         if (!s.ok) { K.toast(K.errMsg(s), 'bad'); return batchTest(); }
         batchRun = true;
-        open(t.mode, t.passageId);
+        begin(t.mode, s.data.passage);
       });
       body = h('div', null,
         h('p', { text: `Everyone in your batch gets the same passage. The first result you submit after starting is the one that counts${mine.starts ? `; you have opened it ${mine.starts} time${mine.starts === 1 ? '' : 's'}, and your teacher sees that` : ''}. Start before ${hm(t.closesAt)}.` }),
@@ -377,7 +384,7 @@
   }
 
   // a drill again is the same drill; a test again is another passage
-  $('exAgain').addEventListener('click', () => (isDrill() ? begin(M.id, P.id) : begin(M.id)));
+  $('exAgain').addEventListener('click', () => (isDrill() ? begin(M.id, P.id) : open(M.id)));
   $('exOther').addEventListener('click', backToChoice);
   history();
   batchTest();

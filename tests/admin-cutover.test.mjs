@@ -42,7 +42,7 @@ async function adminRoutes() {
 // values tried for each part of a pattern's address, until the whole address matches
 const SAMPLES = ['ins_00000000000000000000', 'ipay_00000000000000000000', 'cmp_00000000000000000000', 'em_00000000000000000000', 'msg_00000000000000000000',
   'ntc_aaaaaa000000', 'cpn_0000000000000000', 'prm_0000000000000000', 'ord_000000000000000000000000', '0123456789abcdef', 'seller', 'l1', 'lesson:l1', 'core', '1', 'abc', 'ABC',
-  'welcome', 'pro', '00000000-0000-0000-0000-000000000000', 'TC-2026-000001'];
+  'welcome', 'pro', '00000000-0000-0000-0000-000000000000', 'TC-2026-000001', 'x0123456789'];
 /** A concrete address for a pattern: each capture group is replaced by the first sample that keeps the address matching. */
 function addressFor(re) {
   const src = re.source.replace(/^\^/, '').replace(/\$$/, '');
