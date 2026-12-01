@@ -13,6 +13,7 @@ code on every certificate that anyone can check on a public page.
 | 3 | Codes on the certificates printed from the app | built |
 | 4 | Tests, walk-through, docs, pull request | built |
 | 5 | Each exam's own marking, pass lines by category (§7, migration 0018) | built (exam course step 1) |
+| 6 | Word order and paragraphs marked as SSC does, mistakes labelled, drills (§8) | built (exam course step 2) |
 
 ## 1. Decisions
 
@@ -168,4 +169,23 @@ The research behind this is the doc "Government typing exams: research and cours
 1. Merge. Nothing changes for anyone until a result is saved.
 2. Bookmark, then apply `migrations/0018_exam_marks.sql` (one new table; no row changes). Never
    `wrangler d1 migrations apply`. System health lists it.
+
+## 8. Closer marking and drills (exam course step 2)
+
+- **Word order.** Two words typed the wrong way round are one half mistake (SSC's transposition rule), where
+  they used to be two wrong words. The alignment has a sixth step, `T`, in the path the browser sends; the
+  Worker checks it like the others (`replay()` refuses a `T` over words that were not swapped).
+- **Paragraphs.** A new line in a passage starts a paragraph. In tests that mark them (`paragraphs: true`: the
+  SSC typing and data entry tests, and the drills), each paragraph must begin on a new line with the Tab key,
+  the first one too; a paragraph begun with spaces, not begun at all, or a new line where the passage has none
+  is a half mistake (`paragraphMistakes()`, worked out from the same path, so the browser and the Worker agree).
+  Passages without paragraphs are marked as before: a new line is a space. On the page, Tab types a tab in the
+  box while a passage has paragraphs; Esc, then Tab, leaves the box, so the keyboard never gets stuck.
+- **Mistakes labelled.** `MISTAKES` names each kind, full or half, and the rule it breaks (SSC's revised
+  guidelines, 2022); the result lists every mistake with its rule, and says which kinds cost the most.
+- **Drills.** Seven three-minute drills (`P.drill`, mode `drill`, rule `clean`), each on one rule: spaces after
+  marks, capitals for names, figures and amounts, paragraphs with Tab, brackets and quotes, long words, every
+  word in order. Free, marked like a test, never saved: the API refuses them (`X.isTest()`), and they can't be
+  set for a batch or given as an assignment.
+- No migration.
 

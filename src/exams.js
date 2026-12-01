@@ -70,6 +70,8 @@ export async function postResult(request, env) {
   const { user } = await requireSession(env, request);
   const body = await readJson(request, 64 * 1024);
   if (typeof body.id !== 'string' || !/^ex-[\w-]{8,64}$/.test(body.id)) throw fieldError({ id: 'id must look like ex-… (8 to 64 letters, digits or dashes).' });
+  // the tests only: drills are practice on the page and never saved
+  if (!X.isTest(body.mode)) throw fieldError({ mode: 'Unknown test.' });
   // the category only sets the pass line: it is used here and never stored
   const res = X.score(body.mode, body.passageId, body.typed, Number(body.seconds), { path: typeof body.path === 'string' ? body.path : null, category: body.category });
   if (!res.ok) throw fieldError({ [res.field]: res.message });

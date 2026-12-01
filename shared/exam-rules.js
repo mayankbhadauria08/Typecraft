@@ -11,7 +11,9 @@
    Mistakes (the full and half mistake method published for Indian recruitment typing tests):
    - full mistake: a passage word left out, a wrong or misspelt word, an extra word (one per word);
    - half mistake: the right word with wrong capitals or punctuation, two words typed without the
-     space between them, or a space typed inside a word;
+     space between them, a space typed inside a word, two words typed the wrong way round, and in
+     passages with paragraphs, a paragraph not begun on a new line with the Tab key (or a new line
+     where the passage has none);
    - mistakes = full + half / 2. Gross speed = key depressions / 5 / minutes; net speed = gross
      speed - mistakes / minutes; correct key depressions = letters and spaces of the words typed
      exactly right; mistakes % = mistakes / passage words reached x 100 (two decimals).
@@ -51,13 +53,14 @@
                     over the test's minutes (RRB NTPC)
      - penalty:     `perMistake` words off for each mistake, over the test's minutes; optional `marks` bands (DDA, Delhi Police)
      - freeErrors:  `free` mistakes forgiven, then `perMistake` words off for each one after, over the test's minutes (UPSSSC)
-     - errorPctNet: `wpm` words a minute after taking one word off for each mistake, and mistakes % within `limits` (Supreme Court) */
-  const RULE_KINDS = ['errorPct', 'kdph', 'net', 'forgiven', 'penalty', 'freeErrors', 'errorPctNet'];
+     - errorPctNet: `wpm` words a minute after taking one word off for each mistake, and mistakes % within `limits` (Supreme Court)
+     - clean:       no mistakes at all (the drills, which are never saved) */
+  const RULE_KINDS = ['errorPct', 'kdph', 'net', 'forgiven', 'penalty', 'freeErrors', 'errorPctNet', 'clean'];
 
   const MODES = {
     'ssc-typing': {
       id: 'ssc-typing', name: 'SSC-style typing test', short: 'SSC typing', posts: 'LDC, JSA, PA and SA posts',
-      minutes: 10, backspace: true, wordLimit: true, set: 'ssc',
+      minutes: 10, backspace: true, wordLimit: true, paragraphs: true, set: 'ssc',
       // the limits SSC set for CHSL 2025 (the result of 7 October 2026): 7% unreserved, 10% every other category
       rule: { kind: 'errorPct', strokes: 1750, limits: { general: 7, others: 10 } },
       goal: '1,750 key depressions in 10 minutes (35 wpm), with mistakes within your category\'s limit (7% unreserved, 10% others)',
@@ -65,7 +68,7 @@
     },
     'ssc-dest': {
       id: 'ssc-dest', name: 'SSC-style data entry test', short: 'SSC data entry', posts: 'DEO posts and the DEST',
-      minutes: 15, backspace: true, wordLimit: true, set: 'dest',
+      minutes: 15, backspace: true, wordLimit: true, paragraphs: true, set: 'dest',
       // DEO limits for CHSL 2025: 5% unreserved, 7% every other category
       rule: { kind: 'kdph', correctStrokes: 2000, limits: { general: 5, others: 7 } },
       goal: '2,000 correct key depressions in 15 minutes (8,000 an hour), with mistakes within your category\'s limit (5% unreserved, 7% others)',
@@ -79,7 +82,14 @@
       certificate: '15-minute typing test with a set passage and no corrections',
     },
   };
+  // short drills on the exam practice page: one rule each, never saved, not a test (docs/EXAM-MODES.md §8)
+  MODES.drill = {
+    id: 'drill', name: 'Exam skills drill', short: 'Drill', posts: '', minutes: 3, backspace: true, wordLimit: true, paragraphs: true, set: 'drill',
+    rule: { kind: 'clean' }, goal: 'no mistakes', certificate: '',
+  };
+  /** The tests, in the order the page shows them; only these can be saved or set for a batch. */
   const ORDER = ['ssc-typing', 'ssc-dest', 'cpct'];
+  const isTest = (mode) => ORDER.includes(mode);
   /** Does a category change the pass line of this test? */
   const usesCategory = (mode) => !!(MODES[mode] && MODES[mode].rule.limits && MODES[mode].rule.limits.general !== MODES[mode].rule.limits.others);
 
@@ -90,6 +100,7 @@
   const SETS = {
     ssc: P.ssc,
     dest: P.dest,
+    drill: P.drill || [],
     cpct: PAIRS.map(([id, a, b]) => ({ id, title: byId[a].title + ', then ' + byId[b].title.toLowerCase(), text: byId[a].text + ' ' + byId[b].text })),
   };
   function passages(mode) { const m = MODES[mode]; return m ? SETS[m.set] : []; }
@@ -111,7 +122,7 @@
      the passage (all of it with endFree false) into what was typed. A band around the diagonal keeps
      it to a few milliseconds: the typing may drift up to BAND words from the passage. → path | null */
   const BAND = 40;
-  const OP = { NONE: 0, MATCH: 1, OMIT: 2, EXTRA: 3, MERGE: 4, SPLIT: 5 };
+  const OP = { NONE: 0, MATCH: 1, OMIT: 2, EXTRA: 3, MERGE: 4, SPLIT: 5, SWAP: 6 };
   function align(want, got, endFree = true) {
     const m = want.length, n = got.length, W = 2 * BAND + 1;
     const size = (n + 2) * W;
@@ -150,6 +161,11 @@
         const h = want[i] === got[j] ? 0 : wB[i] !== gB[j] ? 3 : !wB[i] ? 2 : wA[i] === gA[j] ? 2 : 1;
         t = k + W; cc = c + (h === 0 ? 0 : h === 3 ? 2 : 1); gg = h === 0 ? g + wL[i] + 1 : g;
         if (cc < cost[t] || (cc === cost[t] && gg > good[t])) { cost[t] = cc; good[t] = gg; op[t] = 1; how[t] = h; }
+        // two words typed the wrong way round (i+2, j+2): one half mistake, not two wrong words
+        if (h !== 0 && i + 1 < m && j + 1 < n && want[i] === got[j + 1] && want[i + 1] === got[j] && want[i] !== want[i + 1]) {
+          t = k + 2 * W; cc = c + 1;
+          if (cc < cost[t] || (cc === cost[t] && g > good[t])) { cost[t] = cc; good[t] = g; op[t] = 6; how[t] = 0; }
+        }
         // two passage words typed as one (i+2, j+1), or one word typed with a space inside (i+1, j+2)
         if (h === 3) {
           if (i + 1 < m && gL[j] === wL[i] + wL[i + 1] && i - j + 1 + BAND < W && got[j] === want[i] + want[i + 1]) {
@@ -171,7 +187,7 @@
     }
     if (best < 0) return null; // drifted beyond the band: far too many mistakes to line up
     // walk back for the path: M a passage word typed (right or not), O left out, X extra, J two words
-    // typed as one, S one word typed in two
+    // typed as one, S one word typed in two, T two words typed the wrong way round
     const ops = []; let i = bestI, j = n;
     while (i > 0 || j > 0) {
       const o = op[at(i, j)];
@@ -180,6 +196,7 @@
       else if (o === OP.EXTRA) { ops.push('X'); j--; }
       else if (o === OP.MERGE) { ops.push('J'); i -= 2; j--; }
       else if (o === OP.SPLIT) { ops.push('S'); i--; j -= 2; }
+      else if (o === OP.SWAP) { ops.push('T'); i -= 2; j -= 2; }
       else return null;
     }
     return ops.reverse().join('');
@@ -253,6 +270,9 @@
       } else if (o === 'S') {
         if (i >= m || j + 1 >= n || want[i] !== got[j] + got[j + 1]) return null;
         half++; list.push({ at: i, kind: 'space', want: want[i], got: got[j] + ' ' + got[j + 1] }); i++; j += 2;
+      } else if (o === 'T') {
+        if (i + 1 >= m || j + 1 >= n || want[i] !== got[j + 1] || want[i + 1] !== got[j] || want[i] === want[i + 1]) return null;
+        half++; list.push({ at: i, kind: 'order', want: want[i] + ' ' + want[i + 1], got: got[j] + ' ' + got[j + 1] }); i += 2; j += 2;
       } else return null;
     }
     if (j !== n) return null;
@@ -278,6 +298,58 @@
     return best.t;
   }
 
+
+  /** Each kind of mistake: its name, full or half, and the rule it breaks (SSC's revised guidelines, 2022). */
+  const MISTAKES = {
+    missing: { name: 'Left out', weight: 'full', rule: 'A word or figure of the passage left out' },
+    extra: { name: 'Extra word', weight: 'full', rule: 'A word or figure that is not in the passage, or one typed twice' },
+    wrong: { name: 'Wrong word', weight: 'full', rule: 'A wrong or misspelt word or figure, or a word left half typed' },
+    case: { name: 'Capitals', weight: 'half', rule: 'A capital letter for a small one, or the other way round' },
+    punct: { name: 'Punctuation', weight: 'half', rule: 'A punctuation mark left out, added or changed' },
+    space: { name: 'Spacing', weight: 'half', rule: 'Two words run together, or a space inside a word' },
+    order: { name: 'Word order', weight: 'half', rule: 'Two words typed the wrong way round' },
+    paragraph: { name: 'Paragraph', weight: 'half', rule: 'Each paragraph begins on a new line with the Tab key, and only where the passage has one' },
+  };
+
+  /* Paragraphs (SSC: each paragraph begun with the Tab key; an irregular paragraph is a half mistake), for
+     passages that have them: a new line in the passage starts a paragraph. Walks the path that lined the
+     words up, so the browser and the Worker find the same ones. → list entries, each a half mistake. */
+  function paragraphMistakes(passageText, typed, path) {
+    const want = words(passageText);
+    const starts = new Set();
+    let n = 0;
+    for (const para of String(passageText).split(/\n+/)) { const w = words(para); if (w.length) { starts.add(n); n += w.length; } }
+    // each typed word: did a new line come before it (the first word always starts one), and was that line begun with Tab?
+    const lay = [];
+    const re = /(\s*)(\S+)/g;
+    let m;
+    while ((m = re.exec(typed))) {
+      const ws = m[1];
+      const nl = !lay.length || /[\n\r]/.test(ws);
+      const indent = ws.slice(Math.max(ws.lastIndexOf('\n'), ws.lastIndexOf('\r')) + 1);
+      lay.push({ nl, tab: /^\t+$/.test(indent), spaces: indent.length > 0 });
+    }
+    const out = [];
+    let i = 0, j = 0, pending = false;
+    const check = (pi, tj) => {
+      const L = lay[tj];
+      if (!L) return;
+      if (starts.has(pi) || pending) {
+        pending = false;
+        if (!L.nl) out.push({ at: pi, kind: 'paragraph', want: '(new paragraph) ' + want[pi], got: 'on the same line' });
+        else if (!L.tab) out.push({ at: pi, kind: 'paragraph', want: '(Tab) ' + want[pi], got: L.spaces ? 'begun with spaces' : 'not indented' });
+      } else if (L.nl && tj > 0) out.push({ at: pi, kind: 'paragraph', want: want[pi], got: '(new paragraph) ' + want[pi] });
+    };
+    for (const o of path || '') {
+      if (o === 'M') { check(i, j); i++; j++; }
+      else if (o === 'J') { check(i, j); i += 2; j++; }
+      else if (o === 'S') { check(i, j); i++; j += 2; }
+      else if (o === 'T') { check(i, j); i += 2; j += 2; }
+      else if (o === 'O') { if (starts.has(i)) pending = true; i++; }
+      else if (o === 'X') j++;
+    }
+    return out;
+  }
 
   const r1 = (x) => Math.round(x * 10) / 10, r2 = (x) => Math.round(x * 100) / 100;
   const n0 = (x) => Math.round(Number(x)).toLocaleString('en-IN');                        // 1,750
@@ -360,6 +432,11 @@
           over ? `Mistakes after the first ${R.free}: ${n2(over)} × ${R.perMistake} words = ${n2(off)} words off` : `The first ${R.free} mistakes are forgiven: no words off`,
           `Speed: (${n0(words)} − ${n2(off)}) ÷ ${minutes} minutes = ${n1(speed)} wpm (${R.wpm} needed)`] };
     }
+    if (R.kind === 'clean') {
+      const ok = mistakes === 0;
+      return { ...base, label: 'Mistakes', value: mistakes, text: `${n2(mistakes)} mistakes`, needed: 0, passed: ok, passedGeneral: ok,
+        working: [lines.mistakes, lines.pct] };
+    }
     if (R.kind === 'errorPctNet') {
       const speed = r1(Math.max(0, (words - mistakes) / minutes));
       const ok = speed >= R.wpm && pct <= lim, okGeneral = speed >= R.wpm && pct <= gen;
@@ -388,7 +465,12 @@
     const want = words(p.text), got = words(typed);
     const text = typed.replace(/\r/g, '').replace(/[\n\t]/g, ' ').replace(/\s+$/, '');
     const strokes = text.length;
-    const a = mark(want, got, o);
+    let a = mark(want, got, o);
+    // paragraphs: only in passages that have them, in tests that mark them
+    if (M.paragraphs && /\n/.test(p.text)) {
+      const paras = paragraphMistakes(p.text, typed, a.path);
+      if (paras.length) a = { ...a, half: a.half + paras.length, list: a.list.concat(paras).sort((x, y) => x.at - y.at) };
+    }
     const minutes = secs / 60;
     const mistakes = a.full + a.half / 2;
     const gross = strokes / 5 / minutes;
@@ -442,6 +524,10 @@
       if (res.correctStrokes < R.correctStrokes) return { passed: false, text: `${n0(res.correctStrokes)} correct key depressions of the ${n0(R.correctStrokes)} needed.` };
       return { passed: false, text: `Enough correct key depressions, but ${over}` };
     }
+    if (R.kind === 'clean') {
+      if (j.passed) return { passed: true, text: 'A clean run: no mistakes.' };
+      return { passed: false, text: `${n2(j.mistakes)} mistake${j.mistakes === 1 ? '' : 's'}: ${res.full} full and ${res.half} half. The list below shows each one and the rule it breaks.` };
+    }
     if (R.kind === 'net') {
       if (j.passed) return { passed: true, text: `You met the goal: ${n1(j.speed)} net words a minute over the full ${M.minutes} minutes.` };
       if (j.early && j.speed >= R.wpm) return { passed: false, text: `Fast enough, but the test was stopped early. Type for the full ${M.minutes} minutes to pass.` };
@@ -453,6 +539,6 @@
     return { passed: false, text: `${n1(j.speed)} words a minute after mistakes, below the ${R.wpm} needed.` };
   }
 
-  root.TC_EXAMS = { MODES, ORDER, RULE_KINDS, CATEGORIES, categoryOf, isCategory, usesCategory, limitOf, passages, passage, words, compare,
+  root.TC_EXAMS = { MODES, ORDER, isTest, MISTAKES, paragraphMistakes, RULE_KINDS, CATEGORIES, categoryOf, isCategory, usesCategory, limitOf, passages, passage, words, compare,
     align, alignFast, replay, mark, judge, score, headline, goalText, verdict, MAX_TYPED, BAND };
 })(typeof globalThis !== 'undefined' ? globalThis : window);

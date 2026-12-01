@@ -86,11 +86,7 @@ export default `
     <p>The CHSL and CGL notices set the speed but not the error limit: SSC fixes that in each year's result, by category, as a share of the words. For CHSL 2025 it was 7% for unreserved candidates and 10% for every other category in the typing test, and 5% and 7% in the data entry skill test. Limits can change from year to year, so check the result for your exam, and aim to make as few mistakes as you can. Our practice tests use the CHSL 2025 limits for the category you choose.</p>
 
     <h2>How TypeCraft's practice test marks</h2>
-    <p>The <a href="/exam-practice">exam practice</a> tests use the same full and half mistakes, and line your typing up with the passage first, so one skipped word doesn't make every word after it wrong. Two differences:</p>
-    <ul>
-      <li>Two swapped words count as two full mistakes, which is stricter than SSC's half mistake.</li>
-      <li>Our passages have no paragraphs to indent, so the Tab rule doesn't come up.</li>
-    </ul>
+    <p>The <a href="/exam-practice">exam practice</a> tests use the same full and half mistakes, and line your typing up with the passage first, so one skipped word doesn't make every word after it wrong. Two swapped words are one half mistake, as in SSC's guidelines. Where a passage has paragraphs, each one must begin on a new line with the Tab key: a paragraph begun with spaces, not begun at all, or a new line where the passage has none is a half mistake. Every result lists each mistake with the rule it breaks, and the <a href="/exam-practice#ex-drills-h">drills</a> train one rule at a time.</p>
     <p>Speed is worked out as gross and net words a minute: <a href="/guides/gross-and-net-typing-speed">gross and net speed</a> shows how.</p>
 
     <div class="actions" style="margin-top:8px"><a class="btn btn-primary" href="/exam-practice?test=ssc-typing">${icon('play')} Try the SSC-style test</a><a class="btn btn-ghost" href="/ssc-chsl-typing-test">SSC CHSL typing test</a></div>
