@@ -14,6 +14,19 @@ import { sendTemplate, sendLater, siteUrl, getPreferences } from './mail.js';
 import { createOtp, verifyOtp, otpEnabled } from './otp.js';
 import { endAdminSessionsFor } from './console/session.js';
 import { signupsOpen } from './settings.js';
+import { codeOpensBatch, cleanJoinCode } from './institute-access.js';
+
+/* Limits per network address (docs/LIMITS.md). A classroom shares one address (the institute's Wi-Fi, or a
+   mobile network that puts many phones behind one), so what a whole class does at once has room, and what
+   an attacker repeats does not: sign-up with a batch's join code, sign-ins that succeed, and right join codes
+   count against generous caps; plain sign-ups, wrong passwords and wrong codes against tight ones. */
+export const NET = {
+  signup: { limit: 10, seconds: 3600 },        // sign-ups without a join code, an hour
+  signupClass: { limit: 100, seconds: 3600 },  // sign-ups with one batch's open join code, an hour
+  login: { limit: 300, seconds: 900 },         // every sign-in try, 15 minutes (a flood guard)
+  loginFail: { limit: 30, seconds: 900 },      // wrong passwords, 15 minutes
+  otp: { limit: 40, seconds: 3600 },           // emailed sign-in codes asked for, an hour
+};
 
 const HOUR = 60 * 60 * 1000;
 const WRONG_LOGIN = 'Email or password is incorrect.';
@@ -27,7 +40,7 @@ function requireMatch(password, confirm, fields, key = 'confirmPassword') {
  * Sends the confirmation email: a link (24 h) and, for the account's own address, a 6-digit
  * code (10 min). Throws 503 when email isn't set up and 502 when the provider refused it.
  */
-export async function sendVerificationEmail(env, request, user, newEmail = null, ctx = null) {
+export async function sendVerificationEmail(env, request, user, newEmail = null, ctx = null, { essential } = {}) {
   if (!emailEnabled(env)) throw new HttpError(503, 'email_not_configured', "Email sending isn't set up for this site yet, so no email could be sent.");
   const token = randomToken();
   const now = nowIso();
@@ -44,7 +57,7 @@ export async function sendVerificationEmail(env, request, user, newEmail = null,
   }
   const sent = await sendTemplate(env, ctx, {
     to: newEmail || user.email, userId: user.id, template: 'verify_email',
-    data: { name: user.fullName, link, code, newEmail },
+    data: { name: user.fullName, link, code, newEmail }, essential,
   });
   if (sent.status !== 'sent') throw new HttpError(502, 'email_failed', "We couldn't send the email just now. Please try again in a few minutes.");
 }
@@ -111,7 +124,12 @@ export async function signup(request, env, ctx) {
   // Settings → Sign-ups in the admin console (src/settings.js); existing accounts sign in as usual
   if (!(await signupsOpen(env))) throw new HttpError(403, 'signups_closed', "New accounts can't be created right now. If you already have an account, sign in.");
 
-  if (!(await hitLimit(env, `signup-ip:${clientIp(request)}`, 10, 3600))) throw tooMany(60);
+  // signing up from a batch's join link: the class's own allowance on this network (never the open one)
+  const classCode = typeof body.joinCode === 'string' && await codeOpensBatch(env, body.joinCode) ? cleanJoinCode(body.joinCode) : null;
+  const ok = classCode
+    ? await hitLimit(env, `signup-class:${clientIp(request)}:${classCode}`, NET.signupClass.limit, NET.signupClass.seconds)
+    : await hitLimit(env, `signup-ip:${clientIp(request)}`, NET.signup.limit, NET.signup.seconds);
+  if (!ok) throw tooMany(60);
 
   const taken = await env.DB.prepare('SELECT 1 FROM users WHERE email = ?1').bind(email.value).first();
   const takenError = () => fieldError({ email: 'An account with this email already exists. Sign in, or reset your password.' });
@@ -135,7 +153,8 @@ export async function signup(request, env, ctx) {
   let verificationSent = false;
   if (emailEnabled(env)) {
     await sendLater(env, ctx, { to: user.email, userId: id, template: 'welcome', data: { name: user.fullName, freeLessons: (await freeLessons(env)).text } });
-    try { await sendVerificationEmail(env, request, user, null, ctx); verificationSent = true; } catch { /* the account still works; they can resend from the profile */ }
+    // at sign-up the confirmation can wait for the day's email allowance (src/mail.js): they can ask again any time
+    try { await sendVerificationEmail(env, request, user, null, ctx, { essential: false }); verificationSent = true; } catch { /* the account still works; they can resend from the profile */ }
   }
   return json({ user, verificationSent }, 201, { 'Set-Cookie': cookie });
 }
@@ -146,7 +165,10 @@ export async function login(request, env, ctx) {
   const password = typeof body.password === 'string' ? body.password : '';
   if (email.error || !password) throw fieldError(email.error ? { email: email.error } : { password: 'Enter your password.' });
 
-  if (!(await hitLimit(env, `login-ip:${clientIp(request)}`, 30, 900))) throw tooMany(15);
+  // a class signing in together is many right passwords from one address; guessing is many wrong ones
+  const ip = clientIp(request), ipFailKey = `login-ip-fail:${ip}`;
+  if (!(await hitLimit(env, `login-ip:${ip}`, NET.login.limit, NET.login.seconds))) throw tooMany(15);
+  if (await isLimited(env, ipFailKey, NET.loginFail.limit, NET.loginFail.seconds)) throw tooMany(15);
   const failKey = `login-fail:${email.value}`;
   if (await isLimited(env, failKey, 8, 900)) throw tooMany(15);
 
@@ -156,6 +178,7 @@ export async function login(request, env, ctx) {
   const ok = row ? await verifyPassword(password, row.password_hash) : (await burnPasswordCheck(password), false);
   if (!ok) {
     await hitLimit(env, failKey, 8, 900);
+    await hitLimit(env, ipFailKey, NET.loginFail.limit, NET.loginFail.seconds);
     throw new HttpError(401, 'wrong_credentials', WRONG_LOGIN);
   }
   if (row.account_status !== 'active') throw new HttpError(403, 'account_disabled', 'This account has been disabled.');
@@ -343,7 +366,7 @@ export async function requestOtp(request, env, ctx) {
   const purpose = otpPurpose(body.purpose);
   if (!emailEnabled(env)) throw new HttpError(503, 'email_not_configured', "Email codes aren't set up for this site yet.");
   if (!otpEnabled(env)) throw new HttpError(503, 'otp_not_configured', "Email codes aren't set up for this site yet.");
-  if (!(await hitLimit(env, `otp-ip:${clientIp(request)}`, 20, 3600))) throw tooMany(60);
+  if (!(await hitLimit(env, `otp-ip:${clientIp(request)}`, NET.otp.limit, NET.otp.seconds))) throw tooMany(60);
   // one request a minute per address, known or not, so the cooldown reveals nothing
   if (!(await hitLimit(env, `otp-cool:${purpose}:${email.value}`, 1, 60))) {
     throw new HttpError(429, 'otp_cooldown', 'Please wait a minute before asking for another code.');

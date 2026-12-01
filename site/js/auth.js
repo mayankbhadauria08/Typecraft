@@ -120,6 +120,9 @@
       const errs = errors({ fullName: V.name(v.fullName), email: V.email(v.email), phoneNumber: V.phone(v.phoneNumber),
         password: V.password(v.password, v.email), confirmPassword: V.same(v.password, v.confirmPassword) });
       if (Object.keys(errs).length) return TC.formErrors(signupForm, errs);
+      // signing up from a batch's join link (/join/ABCD-EFGH): the code lets a whole class sign up on one Wi-Fi
+      const join = /^\/join\/([A-Za-z0-9-]{8,9})$/.exec(String(next || ''));
+      if (join) v.joinCode = join[1];
       run(signupForm, async () => {
         const r = await TC.api('POST', '/api/auth/signup', v);
         if (!r.ok) return apiFail(signupForm, r);

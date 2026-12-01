@@ -29,6 +29,22 @@ export function cleanJoinCode(value) {
 }
 export const showJoinCode = (c) => (c ? `${c.slice(0, 4)}-${c.slice(4)}` : null);
 
+/**
+ * Does this code open a batch students can join now (not archived, its institute on and inside its term)?
+ * For a classroom signing up on one connection (src/auth.js): never throws, false when unsure.
+ */
+export async function codeOpensBatch(env, value) {
+  const code = cleanJoinCode(value);
+  if (!code || !env || !env.DB) return false;
+  try {
+    const now = new Date().toISOString();
+    return !!(await env.DB.prepare(
+      `SELECT 1 FROM batches b JOIN institutes i ON i.id = b.institute_id
+        WHERE b.join_code = ?1 AND b.archived_at IS NULL AND i.status = 'active' AND i.starts_at <= ?2 AND i.ends_at > ?2`
+    ).bind(code, now).first());
+  } catch { return false; }
+}
+
 /** Tables from migration 0009: until it is applied, institute features answer 503 instead of failing. */
 export const NOT_READY = "Institutes aren't switched on yet.";
 export async function ready(fn) {
