@@ -27,6 +27,9 @@ const pairs = PAIRS.map(([id, a, b], i) => {
 
 const SETS = { ssc: ten, dest: tenLong, cpct: pairs, drill: drills };
 
+/** The size a passage added in the console or by an institute must have to fit a test: [least, most] key depressions. */
+export const FITS = { 'ssc-typing': [1750, 2000], 'ssc-dest': [2100, 2500], cpct: [3800, 4800] };
+
 /** The built-in passages of a test (or of the drills), in order. */
 export function builtIn(mode) {
   const M = X.MODES[mode];

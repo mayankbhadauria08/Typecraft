@@ -3,18 +3,23 @@
 // in one table (and as a spreadsheet). The test is the exam practice page with the passage fixed.
 //
 //   GET  /api/institutes/:id/batches/:bid/tests                   staff of the batch   the batch's tests, with counts
-//   POST /api/institutes/:id/batches/:bid/tests                   staff of the batch   { mode, passageId ('' = pick one), day, time, windowMinutes, note? }
+//   POST /api/institutes/:id/batches/:bid/tests                   staff of the batch   { mode, passageId ('' = pick one, 'own' = ownPassage), ownPassage?: { title, text },
+//                                                                                        day, time, windowMinutes, note? }
 //   GET  /api/institutes/:id/batches/:bid/tests/:tid              staff of the batch   one test: a row per student
 //   GET  /api/institutes/:id/batches/:bid/tests/:tid/results.csv  staff of the batch   the same as a spreadsheet
 //   POST /api/institutes/:id/batches/:bid/tests/:tid/cancel       staff of the batch
 //   GET  /api/me/batch-tests/:tid                                 a student of the batch   the test, and where I am with it
-//   POST /api/me/batch-tests/:tid/start                           a student of the batch   counts an opening of the passage (while open)
+//   POST /api/me/batch-tests/:tid/start                           a student of the batch   counts an opening; → the passage itself (only while open)
 //   POST /api/exams/results { …, batchTestId }                    (src/exams.js) the first result submitted in time counts
 //
 // Rules: a student starts while the window is open and has the test's own time to finish (plus two minutes
 // to submit). The first result submitted in time is the one that counts; the teacher also sees how many
 // times each student opened the passage. Results are marked on the server like every exam practice result.
-import './passages/index.js';
+// The passage is a built-in one, one of TypeCraft's own from the database, or the institute's own, written when
+// scheduling (docs/EXAM-MODES.md §10): that one is never listed for anyone else, and a student gets its text only
+// from POST …/start, so only while the test is open.
+import { FITS } from './passages/index.js';
+import { listPassages, titlesOf, institutePassages, passageForInstitute, findPassage, insertPassage, newPassageId, cleanPassage, passagesMissing } from './exam-passage-store.js';
 import { HttpError, json, readJson, fieldError, nowIso, clientIp } from './http.js';
 import { requireSession } from './session.js';
 import { audit } from './billing.js';
@@ -47,21 +52,22 @@ export function stateOf(t, now = nowIso()) {
   return 'closed';
 }
 
-function testView(t, now) {
+/** The test as the pages show it. `title` is the passage's title (titleOf), or its id when it can't be found. */
+function testView(t, now, title) {
   const M = X.MODES[t.mode] || { name: t.mode, short: t.mode, minutes: 0 };
-  const p = X.passage(t.mode, t.passage_id);
   // the goal at the general (unreserved) limit: what "goal met" means in an institute's views
   return { id: t.id, mode: t.mode, modeName: M.name, short: M.short, minutes: M.minutes, goal: X.MODES[t.mode] ? X.goalText(t.mode, 'ur') : '', byCategory: X.usesCategory(t.mode),
-    passageId: t.passage_id, passageTitle: p ? p.title : t.passage_id,
+    passageId: t.passage_id, passageTitle: title || t.passage_id,
     opensAt: t.opens_at, closesAt: t.closes_at, note: t.note, state: stateOf(t, now), cancelledAt: t.cancelled_at || null, createdAt: t.created_at };
 }
+const titleOf = async (env, t) => (await titlesOf(env, [[t.mode, t.passage_id]])).get(`${t.mode}:${t.passage_id}`);
 // `passed` is what the row carries: the general pass for the teacher's views, the student's own pass for theirs
 const resultView = (r, mode) => (r && r.id ? { netWpm: r.net_wpm, grossWpm: r.gross_wpm, strokes: r.strokes, correctStrokes: r.correct_strokes, kdph: r.kdph,
   mistakesPct: r.mistakes_pct, seconds: r.seconds, passed: !!r.passed, figure: figureOf(r, mode) } : null);
 
 /* ---------------- the teacher's side ---------------- */
 export async function getTests(request, env, ctx, params) {
-  const { batch } = await requireBatch(env, request, params.id, params.bid);
+  const { institute, batch } = await requireBatch(env, request, params.id, params.bid);
   return later(async () => {
     const DB = env.DB, now = nowIso();
     const [tests, students] = await DB.batch([
@@ -71,11 +77,18 @@ export async function getTests(request, env, ctx, params) {
                     FROM batch_tests t WHERE t.batch_id = ?1 ORDER BY t.opens_at DESC LIMIT 100`).bind(batch.id),
       DB.prepare("SELECT COUNT(*) AS n FROM institute_students WHERE batch_id = ?1 AND status = 'active'").bind(batch.id),
     ]);
+    const [titles, own, sets] = await Promise.all([
+      titlesOf(env, tests.results.map((t) => [t.mode, t.passage_id])),
+      institutePassages(env, institute.id), // null before migration 0019: no passages of its own yet
+      Promise.all(X.ORDER.map((m) => listPassages(env, m))),
+    ]);
+    const brief = (p) => ({ id: p.id, title: p.title });
     return json({
-      tests: tests.results.map((t) => ({ ...testView(t, now), started: t.started, submitted: t.submitted, passed: t.passed })),
+      tests: tests.results.map((t) => ({ ...testView(t, now, titles.get(`${t.mode}:${t.passage_id}`)), started: t.started, submitted: t.submitted, passed: t.passed })),
       students: students.results[0].n,
-      modes: X.ORDER.map((m) => ({ id: m, name: X.MODES[m].name, short: X.MODES[m].short, minutes: X.MODES[m].minutes,
-        passages: X.passages(m).map((p) => ({ id: p.id, title: p.title })) })),
+      modes: X.ORDER.map((m, i) => ({ id: m, name: X.MODES[m].name, short: X.MODES[m].short, minutes: X.MODES[m].minutes, fits: FITS[m] || null,
+        passages: sets[i].map(brief), own: (own || []).filter((p) => p.mode === m).map(brief) })),
+      ownPassages: own !== null,
       windows: WINDOWS, today: istDay(), now,
     });
   });
@@ -89,11 +102,20 @@ export async function postTest(request, env, ctx, params) {
     const fields = {};
     const M = X.isTest(body.mode) ? X.MODES[body.mode] : null;
     if (!M) fields.mode = 'Choose a test.';
-    let passageId = typeof body.passageId === 'string' ? body.passageId : '';
-    if (M) {
-      const list = X.passages(body.mode);
-      if (!passageId) passageId = list[Math.floor(Math.random() * list.length)].id;
-      else if (!X.passage(body.mode, passageId)) fields.passageId = 'Choose a passage of this test.';
+    // the passage: one of the list (or one picked for them), or their own, written here
+    const passageId = typeof body.passageId === 'string' ? body.passageId : '';
+    let passage = null, own = null;
+    if (M && passageId === 'own') {
+      const c = cleanPassage(body.mode, body.ownPassage && typeof body.ownPassage === 'object' ? body.ownPassage : {});
+      if (c.fields.title) fields.ownTitle = c.fields.title;
+      if (c.fields.text) fields.ownText = c.fields.text;
+      if (!c.fields.title && !c.fields.text) own = { title: c.title, text: c.text };
+    } else if (M && !passageId) {
+      const list = await listPassages(env, body.mode);
+      passage = list[Math.floor(Math.random() * list.length)];
+    } else if (M) {
+      passage = await passageForInstitute(env, body.mode, passageId, institute.id);
+      if (!passage) fields.passageId = 'Choose a passage of this test.';
     }
     const day = typeof body.day === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(body.day) ? body.day : null;
     const time = typeof body.time === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(body.time) ? body.time : null;
@@ -113,10 +135,21 @@ export async function postTest(request, env, ctx, params) {
     const id = newId('btst');
     const opensAt = new Date(Math.max(opens, Date.now() - 5 * MIN_MS)).toISOString();
     const closesAt = new Date(Date.parse(opensAt) + windowMinutes * MIN_MS).toISOString();
-    await DB.prepare(`INSERT INTO batch_tests (id, institute_id, batch_id, mode, passage_id, opens_at, closes_at, note, created_by, created_at)
-                      VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)`).bind(id, institute.id, batch.id, body.mode, passageId, opensAt, closesAt, note, user.id, now).run();
-    await log(env, request, user, institute.id, 'institute.test_add', { batch: batch.name, mode: body.mode, opensAt, closesAt });
-    return json({ test: testView({ id, mode: body.mode, passage_id: passageId, opens_at: opensAt, closes_at: closesAt, note, created_at: now }, now) }, 201);
+    // their own passage and the test go in together: neither is kept without the other
+    const stmts = [];
+    if (own) {
+      passage = { id: newPassageId(institute.id), title: own.title };
+      stmts.push(insertPassage(DB, { id: passage.id, mode: body.mode, title: own.title, text: own.text, owner: institute.id, status: 'live', createdBy: user.id, createdAt: now }));
+    }
+    stmts.push(DB.prepare(`INSERT INTO batch_tests (id, institute_id, batch_id, mode, passage_id, opens_at, closes_at, note, created_by, created_at)
+                           VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)`).bind(id, institute.id, batch.id, body.mode, passage.id, opensAt, closesAt, note, user.id, now));
+    try { await DB.batch(stmts); } catch (err) {
+      if (own && passagesMissing(err)) throw new HttpError(503, 'own_passages_not_ready', "Writing your own passage isn't switched on yet. Choose one of TypeCraft's passages.");
+      throw err;
+    }
+    if (own) await log(env, request, user, institute.id, 'institute.passage_add', { batch: batch.name, mode: body.mode, title: own.title, passage: passage.id });
+    await log(env, request, user, institute.id, 'institute.test_add', { batch: batch.name, mode: body.mode, opensAt, closesAt, ...(own ? { ownPassage: passage.id } : {}) });
+    return json({ test: testView({ id, mode: body.mode, passage_id: passage.id, opens_at: opensAt, closes_at: closesAt, note, created_at: now }, now, passage.title) }, 201);
   });
 }
 
@@ -153,7 +186,8 @@ export async function getTest(request, env, ctx, params) {
   const { batch } = await requireBatch(env, request, params.id, params.bid);
   return later(async () => {
     const t = await oneTest(env, batch, params.tid);
-    return json({ test: testView(t), rows: await rowsOf(env, t) });
+    const [title, rows] = await Promise.all([titleOf(env, t), rowsOf(env, t)]);
+    return json({ test: testView(t, undefined, title), rows });
   });
 }
 
@@ -210,7 +244,8 @@ export async function getMyTest(request, env, ctx, params) {
   const { user } = await requireSession(env, request);
   return later(async () => {
     const t = await studentTest(env, user.id, params.tid);
-    return json({ test: testView(t), batch: { name: t.batch_name }, institute: { name: t.institute_name }, mine: await mine(env, t, user.id), now: nowIso() });
+    const [title, where] = await Promise.all([titleOf(env, t), mine(env, t, user.id)]);
+    return json({ test: testView(t, undefined, title), batch: { name: t.batch_name }, institute: { name: t.institute_name }, mine: where, now: nowIso() });
   });
 }
 export async function postStart(request, env, ctx, params) {
@@ -221,12 +256,16 @@ export async function postStart(request, env, ctx, params) {
     if (state !== 'open') {
       throw new HttpError(409, `test_${state}`, state === 'upcoming' ? 'This test has not opened yet.' : state === 'cancelled' ? 'Your teacher cancelled this test.' : 'This test has closed.');
     }
+    // the newest version of the passage: the page marks against it and sends its version with the result
+    const p = await findPassage(env, t.mode, t.passage_id);
+    if (!p) throw new HttpError(409, 'passage_missing', "This test's passage can't be found. Ask your teacher to schedule the test again.");
     const now = nowIso();
     const r = await env.DB.prepare(`INSERT INTO batch_test_attempts (test_id, user_id, starts, first_started_at, last_started_at) VALUES (?1, ?2, 1, ?3, ?3)
                                     ON CONFLICT (test_id, user_id) DO UPDATE SET starts = starts + 1, last_started_at = excluded.last_started_at
                                     WHERE batch_test_attempts.result_id IS NULL`).bind(t.id, user.id, now).run();
     if (r.meta.changes !== 1) throw new HttpError(409, 'already', 'You have already taken this test. Your first result is the one that counts.');
-    return json({ test: testView(t), mine: await mine(env, t, user.id) });
+    return json({ test: testView(t, undefined, p.title), mine: await mine(env, t, user.id),
+      passage: { id: p.id, title: p.title, text: p.text, ...(p.version ? { version: p.version } : {}) } });
   });
 }
 

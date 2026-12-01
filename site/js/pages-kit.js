@@ -153,21 +153,29 @@
 
   /* ---------- in-page confirmation (never window.confirm) ---------- */
   /**
-   * K.confirm({title, text, confirmLabel, danger, typeToConfirm, fields:[{name,label,type ('select': options [{value,label}]),value,hint,required,min,max,step,maxlength}]})
+   * K.confirm({title, text, error, confirmLabel, danger, typeToConfirm, fields:[{name,label,type ('select': options [{value,label}];
+   *   'textarea': rows),value,hint,required,min,max,step,maxlength,count}]})
+   * error: a problem to show at the top (asking again after the server said no). count(value) → a line under the field,
+   * kept up to date as it is typed in (for example how long a passage is).
    * → Promise<null | {…field values}> (null = cancelled). Uses a <dialog> on the page.
    */
-  K.confirm = function ({ title, text, confirmLabel = 'Confirm', danger = false, typeToConfirm = null, fields = [] }) {
+  K.confirm = function ({ title, text, error = '', confirmLabel = 'Confirm', danger = false, typeToConfirm = null, fields = [] }) {
     return new Promise((resolve) => {
       const form = h('form', { method: 'dialog', class: 'card', novalidate: true });
       const dlg = h('dialog', { class: 'tck-dialog', 'aria-labelledby': 'tck-dlg-title' }, form);
       const inputs = fields.map((f) => {
         const id = 'tckf-' + f.name;
         const input = f.type === 'textarea'
-          ? h('textarea', { id, name: f.name, rows: 3, required: f.required, value: f.value ?? '' })
+          ? h('textarea', { id, name: f.name, rows: f.rows || 3, required: f.required, maxlength: f.maxlength, value: f.value ?? '' })
           : f.type === 'select'
             ? h('select', { id, name: f.name }, (f.options || []).map((o) => h('option', { value: o.value, text: o.label, selected: String(o.value) === String(f.value ?? '') })))
             : h('input', { id, name: f.name, type: f.type || 'text', required: f.required, min: f.min, max: f.max, step: f.step, maxlength: f.maxlength, value: f.value ?? '', autocomplete: f.autocomplete || 'off' });
-        return h('div', { class: 'field' }, h('label', { for: id, text: f.label }), input, f.hint ? h('p', { class: 'hint', text: f.hint }) : null);
+        let counter = null;
+        if (typeof f.count === 'function') {
+          counter = h('p', { class: 'hint', 'aria-live': 'polite', text: f.count(input.value) });
+          input.addEventListener('input', () => { counter.textContent = f.count(input.value); });
+        }
+        return h('div', { class: 'field' }, h('label', { for: id, text: f.label }), input, f.hint ? h('p', { class: 'hint', text: f.hint }) : null, counter);
       });
       let typed = null;
       if (typeToConfirm) {
@@ -179,6 +187,7 @@
       append(form, [
         h('div', { class: 'card-head' }, h('h2', { id: 'tck-dlg-title', text: title })),
         text ? h('p', { class: 'muted', text }) : null,
+        error ? K.alert('bad', error) : null,
         inputs,
         h('div', { class: 'card-foot field-row' }, cancel, ok),
       ]);

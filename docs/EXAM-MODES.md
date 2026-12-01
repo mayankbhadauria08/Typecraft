@@ -15,6 +15,7 @@ code on every certificate that anyone can check on a public page.
 | 5 | Each exam's own marking, pass lines by category (§7, migration 0018) | built (exam course step 1) |
 | 6 | Word order and paragraphs marked as SSC does, mistakes labelled, drills (§8) | built (exam course step 2) |
 | 7 | The passage bank: 30 passages a test, private to the Worker, served by the API (§9) | built (exam course step 3a) |
+| 8 | Passages kept in the database: TypeCraft's own from the console, an institute's own for its tests (§10, migration 0019) | built (exam course step 3b) |
 
 ## 1. Decisions
 
@@ -213,3 +214,49 @@ The research behind this is the doc "Government typing exams: research and cours
   the samples. Add a passage: give it the next id, run the tests, and check its counts.
 - No migration.
 
+## 10. Passages kept in the database (exam course step 3b)
+
+- **Migration 0019** adds `exam_passages` (one table, two indexes; nothing else changes). A row is one version of a
+  passage: `id` is `x` + 10 hex (TypeCraft's own) or `i` + 10 hex (an institute's), `owner` is NULL or the
+  institute's id, `status` is draft, live or retired, `sample` marks a free one (step 4b). An edit of the title or
+  the words adds the next version and never changes an old one; the status and the sample tick change the newest
+  version. The newest version of an id is the passage.
+- **`src/exam-passage-store.js`** is where every server module gets a passage: `listPassages(env, mode)` (the
+  built-in set, then TypeCraft's live extras, newest version, remembered for a minute), `findPassage(env, mode,
+  id, version?)` (any status, any owner: for marking), `titlesOf()`, `institutePassages()`,
+  `passageForInstitute()` (built-in, TypeCraft's live, or the institute's own), `cleanPassage(mode, { title, text })`
+  and `insertPassage()`.
+- **A passage from a form** (`cleanPassage`): curly quotes, long dashes, the ellipsis and the rupee sign become what
+  an English (US) keyboard types (`"`, `-`, `...`, `Rs. `); each line is a paragraph, blank lines go, spaces are
+  single; any other character outside printable ASCII is refused by name. The title is 3 to 80 characters. The
+  size must fit the test (`FITS` in `src/passages/index.js`): SSC typing 1,750 to 2,000 key depressions, DEST
+  2,100 to 2,500, CPCT 3,800 to 4,800.
+- **Admin console, Course → Exam passages** (`/course/exam-passages`; `exams.view` for admin and support,
+  `exams.manage` for admin). It shows the built-in passages of each test (read-only: they are in the code), and
+  lists the extras with filters: whose (TypeCraft's or institutes'), test, status. New passage: test, title, words,
+  free sample, draft or live. A title is used once a test (the built-in ones and TypeCraft's own that aren't
+  retired), since learners and teachers choose by title. Edit: from the version opened; if someone saved in between, the save is refused and
+  asks for a reload (two people saving at once: the same). Versions: every version, with who saved it. An
+  institute's passage is shown with the institute's name and can't be changed here. Activity log:
+  `course.passage_add`, `course.passage_edit`, `course.passage_status`. A change clears the public pages' minute
+  cache, so learners see it at once.
+- **Learners** get live extras after the built-in passages in `GET /api/exams/passages`, each with its `version`.
+  The page sends `passageVersion` with a result, and the result is marked against that version: someone typing
+  version 1 while it is edited is still marked against version 1. Without a version, the newest is used.
+- **An institute's own passage.** The scheduling dialog on the batch page has "Write my own passage…" (and lists
+  the ones it wrote before, "Yours: …"). `POST …/tests` with `passageId: 'own'` and `ownPassage { title, text }`
+  cleans it as above (field errors `ownTitle`, `ownText`; the dialog asks again with what was written) and keeps
+  the passage and the test together (one batch: neither without the other). The passage is never listed for
+  anyone else, and another institute can't set it. A student sees its title while the test waits; the words come
+  only from `POST /api/me/batch-tests/:tid/start`, so only while the test is open. A result for it is saved only
+  with its `batchTestId`. Activity log: `institute.passage_add` (and `institute.test_add` names the passage).
+- **Every scheduled test's start now sends its passage** (`passage { id, title, text, version? }`), built-in ones
+  too; the page starts with it, and fetches the test's set alongside for "Take it again". A TypeCraft passage
+  edited while a test is open: students who start after the edit type the new version; each is marked against the
+  version they typed.
+- **Before migration 0019**: the built-in passages work as before; the console page says database update 0019
+  hasn't been applied; the batch page doesn't offer "Write my own passage", and a request for one is answered
+  503 `own_passages_not_ready` with nothing kept.
+- **Going live**: take a restore bookmark, then apply `migrations/0019_exam_passages.sql` by hand (never
+  `wrangler d1 migrations apply`). System health detects it by its table and indexes.
+- Tests: `tests/exam-passages.test.mjs`.

@@ -190,8 +190,9 @@
   }
 
   /* Scheduled tests (§16): GET …/tests → { tests: [{ id, mode, modeName, short, minutes, passageTitle, opensAt, closesAt, note, state,
-     started, submitted, passed }], students, modes: [{ id, name, minutes, passages: [{ id, title }] }], windows, today, now };
-     POST …/tests { mode, passageId, day, time, windowMinutes, note }; GET …/tests/:tid → { test, rows: [{ name, email, inBatch, state, starts,
+     started, submitted, passed }], students, modes: [{ id, name, minutes, fits: [min, max], passages: [{ id, title }], own: [{ id, title }] }],
+     ownPassages (writing one's own is switched on), windows, today, now };
+     POST …/tests { mode, passageId ('' = pick one, 'own' = ownPassage { title, text }), day, time, windowMinutes, note }; GET …/tests/:tid → { test, rows: [{ name, email, inBatch, state, starts,
      submittedAt, result: { strokes, correctStrokes, netWpm, mistakesPct, passed } | null }] }; …/tests/:tid/results.csv; POST …/tests/:tid/cancel. */
   const TEST_STATE = { upcoming: ['pending', 'Not open yet'], open: ['active', 'Open now'], closed: ['created', 'Closed'], cancelled: ['failed', 'Cancelled'] };
   const testsUrl = () => `/api/institutes/${encodeURIComponent(id)}/batches/${encodeURIComponent(bid)}/tests`;
@@ -226,24 +227,55 @@
         t.state === 'upcoming' || t.state === 'open' ? h('button', { type: 'button', class: 'btn btn-ghost btn-sm', text: 'Cancel', onclick: () => cancelTest(t) }) : null) },
     ], d.tests, { caption: 'Scheduled tests' }));
   }
+  // a passage being written is kept until a test is scheduled with it (closing the dialog, or another problem, doesn't lose it)
+  let draft = { title: '', text: '' };
   async function schedule(d) {
     const first = await K.confirm({ title: 'Schedule a test', text: 'Every student of this batch gets the same passage. They can start it while it is open, from their dashboard.', confirmLabel: 'Next',
       fields: [{ name: 'mode', label: 'Test', type: 'select', value: d.modes[0].id, options: d.modes.map((m) => ({ value: m.id, label: `${m.name} (${m.minutes} minutes)` })) }] });
     if (!first) return;
     const m = d.modes.find((x) => x.id === first.mode);
     const nextHour = new Date(Date.now() + 330 * 60000 + 3600000).toISOString().slice(11, 13) + ':00';
-    const v = await K.confirm({ title: `Schedule: ${m.name}`, confirmLabel: 'Schedule test',
+    const choices = [{ value: '', label: 'Pick one for me' }].concat(m.passages.map((p) => ({ value: p.id, label: p.title })),
+      (m.own || []).map((p) => ({ value: p.id, label: `Yours: ${p.title}` })), d.ownPassages ? [{ value: 'own', label: 'Write my own passage…' }] : []);
+    const v = await K.confirm({ title: `Schedule: ${m.name}`, confirmLabel: d.ownPassages ? 'Next' : 'Schedule test',
       fields: [
-        { name: 'passageId', label: 'Passage', type: 'select', value: '', options: [{ value: '', label: 'Pick one for me' }].concat(m.passages.map((p) => ({ value: p.id, label: p.title }))) },
+        { name: 'passageId', label: 'Passage', type: 'select', value: '', options: choices,
+          hint: d.ownPassages ? 'A passage you write is seen only by this batch\'s students, and only once the test opens.' : null },
         { name: 'day', label: 'Day', type: 'date', required: true, value: d.today, min: d.today },
         { name: 'time', label: 'Opens at (India time)', type: 'time', required: true, value: nextHour },
         { name: 'windowMinutes', label: 'Stays open for', type: 'select', value: '60', options: d.windows.map((w) => ({ value: String(w), label: w < 60 ? `${w} minutes` : w === 1440 ? 'a whole day' : `${w / 60} hour${w === 60 ? '' : 's'}` })),
           hint: `Students must start before it closes; each then has the test's ${m.minutes} minutes.` },
         { name: 'note', label: 'Note for students (optional)', maxlength: 200, hint: 'For example "Mock test before the CHSL skill test".' }] });
     if (!v) return;
-    const res = await K.api('POST', `/api/institutes/${encodeURIComponent(id)}/batches/${encodeURIComponent(bid)}/tests`, { mode: m.id, passageId: v.passageId, day: v.day, time: v.time, windowMinutes: Number(v.windowMinutes), note: v.note });
-    if (!res.ok) return fail(res);
-    K.toast(res.data.test.state === 'open' ? 'The test is open now.' : 'Test scheduled.'); tests();
+    const body = { mode: m.id, passageId: v.passageId, day: v.day, time: v.time, windowMinutes: Number(v.windowMinutes), note: v.note };
+    const post = (b) => K.api('POST', `/api/institutes/${encodeURIComponent(id)}/batches/${encodeURIComponent(bid)}/tests`, b);
+    const done = (res) => { K.toast(res.data.test.state === 'open' ? 'The test is open now.' : 'Test scheduled.'); tests(); };
+    if (v.passageId !== 'own') {
+      const res = await post(body);
+      return res.ok ? done(res) : fail(res);
+    }
+    // their own passage, in a second step; asked again, with what they wrote, if it needs a change
+    const fits = m.fits || [0, 0];
+    const n = (x) => x.toLocaleString('en-IN');
+    // roughly what the server counts: each line a paragraph, spaces single
+    const keys = (t) => String(t).replace(/\r\n?/g, '\n').split('\n').map((l) => l.replace(/[ \t]+/g, ' ').trim()).filter(Boolean).join('\n').length;
+    const count = (t) => { const k = keys(t); return `${n(k)} key depressions${k < fits[0] ? `: ${n(fits[0] - k)} more needed` : k > fits[1] ? `: ${n(k - fits[1])} too many` : ': a good length'}.`; };
+    let problem = '';
+    for (;;) {
+      const o = await K.confirm({ title: `Your own passage: ${m.name}`, confirmLabel: 'Schedule test', error: problem,
+        text: `Type or paste it. It needs ${n(fits[0])} to ${n(fits[1])} key depressions (letters, spaces and punctuation), like the real test. Each line starts a paragraph.`,
+        fields: [
+          { name: 'title', label: 'Title', required: true, maxlength: 80, value: draft.title, hint: 'Students see it with the test, for example "A letter to the bank manager".' },
+          { name: 'text', label: 'Passage', type: 'textarea', rows: 12, required: true, value: draft.text, count,
+            hint: "Only characters on an English (US) keyboard. Curly quotes, long dashes and the rupee sign are changed for you." }] });
+      if (!o) return;
+      draft = o;
+      const res = await post({ ...body, ownPassage: draft });
+      if (res.ok) { draft = { title: '', text: '' }; return done(res); }
+      const f = res.error && res.error.fields;
+      if (!f || !(f.ownTitle || f.ownText)) return fail(res);
+      problem = f.ownTitle || f.ownText;
+    }
   }
   async function cancelTest(t) {
     const ok = await K.confirm({ title: `Cancel the ${t.short} test?`, text: t.submitted ? 'Nobody else can start it. The results already in stay.' : 'Students stop seeing it.', confirmLabel: 'Cancel the test', danger: true });

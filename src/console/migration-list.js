@@ -23,4 +23,5 @@ export const MIGRATIONS = [
   ['0016_coupons', 'Admin console: coupons and sales', ['coupons', 'promotions', 'order_discounts'], ['coupons_code', 'promotions_live', 'order_discounts_coupon', 'order_discounts_promotion']],
   ['0017_job_runs', 'Admin console: job record', ['job_runs'], ['job_runs_recent']],
   ['0018_exam_marks', "Exam practice: each exam's own marking", ['exam_result_marks'], []],
+  ['0019_exam_passages', 'Exam practice: passages kept in the database', ['exam_passages'], ['exam_passages_mode', 'exam_passages_owner']],
 ];
