@@ -46,7 +46,8 @@
   /* How a test is passed. Every formula that turns key depressions into words counts five to a word,
      as the exams do, and whole words only (1,853 key depressions are 370 words).
      - errorPct:    typed `strokes` key depressions in the time, and mistakes % within the category's limit (SSC typing test)
-     - kdph:        `correctStrokes` correct key depressions in the time, and mistakes % within the limit (SSC data entry)
+     - kdph:        `correctStrokes` correct key depressions in the time, and mistakes % within the limit when the exam
+                    sets one (SSC data entry; the forces' Head Constable test, which sets none)
      - net:         `wpm` net words a minute over the full time (CPCT)
      - forgiven:    `forgivePct`% of the words typed forgiven, then `perMistake` words off for each mistake left,
                     over the test's minutes (RRB NTPC)
@@ -56,9 +57,18 @@
      - clean:       no mistakes at all (the drills, which are never saved) */
   const RULE_KINDS = ['errorPct', 'kdph', 'net', 'forgiven', 'penalty', 'freeErrors', 'errorPctNet', 'clean'];
 
+  /* The tests. Besides the rule, each has the switches of its exam's screen (docs/EXAM-MODES.md §11):
+     - backspace:  corrections allowed (off: no Backspace, no moving the cursor back)
+     - wordLimit:  no more words than the passage has (SSC's software)
+     - restart:    after the last word, type the passage again from the start; those words count too (RRB)
+     - paragraphs: paragraph mistakes are marked (SSC's list)
+     - trial:      minutes of a trial round before the test, not marked or saved (DEST, DDA, RRB, CPCT)
+     - paper:      the passage is printed in the exam: here it can be printed, and sits apart like a sheet
+     - note:       what the exam's notice doesn't say, and what this practice does instead
+     Every test stops at its time, and none highlights words or scrolls the passage for you. */
   const MODES = {
     'ssc-typing': {
-      id: 'ssc-typing', name: 'SSC-style typing test', short: 'SSC typing', posts: 'LDC, JSA, PA and SA posts',
+      id: 'ssc-typing', name: 'SSC-style typing test', short: 'SSC typing', posts: 'LDC, JSA, PA and SA posts', group: 'ssc', page: '/ssc-chsl-typing-test',
       minutes: 10, backspace: true, wordLimit: true, paragraphs: true, set: 'ssc',
       // the limits SSC set for CHSL 2025 (the result of 7 October 2026): 7% unreserved, 10% every other category
       rule: { kind: 'errorPct', strokes: 1750, limits: { general: 7, others: 10 } },
@@ -66,19 +76,87 @@
       certificate: '10-minute typing test with a set passage',
     },
     'ssc-dest': {
-      id: 'ssc-dest', name: 'SSC-style data entry test', short: 'SSC data entry', posts: 'DEO posts and the DEST',
-      minutes: 15, backspace: true, wordLimit: true, paragraphs: true, set: 'dest',
+      id: 'ssc-dest', name: 'SSC-style data entry test', short: 'SSC data entry', posts: 'the CGL DEST and DEO Part B', group: 'ssc', page: '/ssc-dest-typing-test',
+      minutes: 15, backspace: true, wordLimit: true, paragraphs: true, trial: 5, set: 'dest',
       // DEO limits for CHSL 2025: 5% unreserved, 7% every other category
       rule: { kind: 'kdph', correctStrokes: 2000, limits: { general: 5, others: 7 } },
       goal: '2,000 correct key depressions in 15 minutes (8,000 an hour), with mistakes within your category\'s limit (5% unreserved, 7% others)',
       certificate: '15-minute data entry test with a set passage',
     },
+    'ssc-deo-a': {
+      id: 'ssc-deo-a', name: 'SSC-style DEO test, Part A', short: 'SSC DEO Part A', posts: 'DEO Grade A posts in SSC CHSL', group: 'ssc', page: '/ssc-dest-typing-test',
+      minutes: 15, backspace: true, wordLimit: true, paragraphs: true, paper: true, set: 'deoA',
+      rule: { kind: 'kdph', correctStrokes: 3750, limits: { general: 5, others: 7 } },
+      goal: '3,750 correct key depressions in 15 minutes (15,000 an hour), with mistakes within your category\'s limit (5% unreserved, 7% others)',
+      certificate: '15-minute data entry test (Part A) with a printed-style passage',
+    },
+    'rrb-ntpc': {
+      id: 'rrb-ntpc', name: 'RRB NTPC-style typing test', short: 'RRB NTPC', posts: 'RRB NTPC clerk and typist posts', group: 'central', page: '/rrb-ntpc-typing-test',
+      minutes: 10, backspace: false, wordLimit: false, restart: true, trial: 1, set: 'ssc',
+      rule: { kind: 'forgiven', wpm: 30, forgivePct: 5, perMistake: 10 },
+      goal: '30 words a minute after mistakes: 5% of the words you type are forgiven, then each mistake takes 10 words off',
+      note: "RRB's notice says editing tools aren't allowed; practice sites read that as no Backspace, and so does this test.",
+      certificate: '10-minute typing test with a set passage, marked as RRB marks it',
+    },
+    'capf-hcm': {
+      id: 'capf-hcm', name: 'CAPF Head Constable-style typing test', short: 'CAPF HCM', posts: 'Head Constable (Ministerial) in CRPF, BSF and CISF', group: 'central', page: '/capf-hcm-typing-test',
+      minutes: 10, backspace: true, wordLimit: false, set: 'ssc',
+      rule: { kind: 'kdph', correctStrokes: 1750 },
+      goal: '1,750 correct key depressions in 10 minutes (10,500 an hour, 35 words a minute)',
+      note: 'The forces give the speed but no error limit: only the key depressions of words typed right count.',
+      certificate: '10-minute typing test with a set passage',
+    },
+    'epfo-ssa': {
+      id: 'epfo-ssa', name: 'EPFO SSA-style typing test', short: 'EPFO SSA', posts: 'EPFO Social Security Assistant', group: 'central', page: '/epfo-ssa-typing-test',
+      minutes: 10, backspace: true, wordLimit: false, set: 'ssc',
+      rule: { kind: 'net', wpm: 35 },
+      goal: '35 net words a minute in 10 minutes',
+      note: "EPFO's instructions give the speed but not how mistakes count: this practice takes them off your speed (net speed).",
+      certificate: '10-minute typing test with a set passage',
+    },
+    'sc-jca': {
+      id: 'sc-jca', name: 'Supreme Court JCA-style typing test', short: 'Supreme Court JCA', posts: 'Junior Court Assistant (and the Orissa High Court test)', group: 'central', page: '/supreme-court-jca-typing-test',
+      minutes: 10, backspace: true, wordLimit: false, set: 'ssc',
+      rule: { kind: 'errorPctNet', wpm: 35, limits: { general: 3, others: 3 } },
+      goal: '35 words a minute after taking off one word for each mistake, with mistakes at 3% of the words or less',
+      certificate: '10-minute typing test with a set passage',
+    },
+    'delhi-police-hcm': {
+      id: 'delhi-police-hcm', name: 'Delhi Police HCM-style typing test', short: 'Delhi Police HCM', posts: 'Delhi Police Head Constable (Ministerial)', group: 'delhi', page: '/delhi-police-hcm-typing-test',
+      minutes: 10, backspace: true, wordLimit: false, paper: true, set: 'dest',
+      rule: { kind: 'penalty', wpm: 30, perMistake: 10, marks: [[51, 25], [46, 21], [41, 18], [36, 15], [31, 12], [30, 10]] },
+      goal: '30 words a minute after taking off 10 words for each mistake; from 30 words a minute up, 10 to 25 marks',
+      certificate: '10-minute typing test from a printed-style passage, marked as Delhi Police marks it',
+    },
+    'dda-jsa': {
+      id: 'dda-jsa', name: 'DDA JSA-style typing test', short: 'DDA JSA', posts: 'DDA Junior Secretariat Assistant', group: 'delhi', page: '/dda-jsa-typing-test',
+      minutes: 10, backspace: true, wordLimit: false, trial: 2, set: 'ssc',
+      rule: { kind: 'penalty', wpm: 35, perMistake: 10 },
+      goal: '35 words a minute after taking off 10 words for each mistake',
+      certificate: '10-minute typing test with a set passage, marked as DDA marks it',
+    },
+    'dsssb-ldc': {
+      id: 'dsssb-ldc', name: 'DSSSB LDC-style typing test', short: 'DSSSB LDC', posts: 'DSSSB Lower Division Clerk', group: 'delhi', page: '/dsssb-typing-test',
+      minutes: 10, backspace: true, wordLimit: false, set: 'ssc',
+      rule: { kind: 'net', wpm: 35 },
+      goal: '35 net words a minute in 10 minutes',
+      note: "DSSSB's notices we read don't say how mistakes count: this practice takes them off your speed (net speed).",
+      certificate: '10-minute typing test with a set passage',
+    },
     'cpct': {
-      id: 'cpct', name: 'CPCT-style English typing test', short: 'CPCT English', posts: 'the MP CPCT',
-      minutes: 15, backspace: false, wordLimit: false, set: 'cpct',
+      id: 'cpct', name: 'CPCT-style English typing test', short: 'CPCT English', posts: 'the MP CPCT', group: 'state', page: '/cpct-typing-test',
+      minutes: 15, backspace: false, wordLimit: false, trial: 5, set: 'cpct',
       rule: { kind: 'net', wpm: 30 },
       goal: '30 net words a minute over the full 15 minutes',
       certificate: '15-minute typing test with a set passage and no corrections',
+    },
+    'upsssc-english': {
+      id: 'upsssc-english', name: 'UPSSSC-style English typing test', short: 'UPSSSC English', posts: 'UPSSSC Junior Assistant', group: 'state', page: '/upsssc-typing-test',
+      minutes: 5, backspace: true, wordLimit: false, set: 'upsssc',
+      rule: { kind: 'freeErrors', wpm: 30, free: 5, perMistake: 5 },
+      goal: '30 words a minute in 5 minutes: the first 5 mistakes are free, then each takes 5 words off',
+      note: "This marking comes from coaching sites: UPSSSC's own typing instructions weren't found.",
+      certificate: '5-minute typing test with a set passage',
     },
   };
   // short drills on the exam practice page: one rule each, never saved, not a test (docs/EXAM-MODES.md §8)
@@ -86,8 +164,15 @@
     id: 'drill', name: 'Exam skills drill', short: 'Drill', posts: '', minutes: 3, backspace: true, wordLimit: true, paragraphs: true, set: 'drill',
     rule: { kind: 'clean' }, goal: 'no mistakes', certificate: '',
   };
-  /** The tests, in the order the page shows them; only these can be saved or set for a batch. */
-  const ORDER = ['ssc-typing', 'ssc-dest', 'cpct'];
+  /** How the page groups the tests. */
+  const GROUPS = [
+    { id: 'ssc', name: 'SSC' },
+    { id: 'central', name: 'Railways and central government' },
+    { id: 'delhi', name: 'Delhi' },
+    { id: 'state', name: 'State tests' },
+  ];
+  /** The tests, in the order the page shows them (by group); only these can be saved or set for a batch. */
+  const ORDER = GROUPS.flatMap((g) => Object.keys(MODES).filter((id) => MODES[id].group === g.id));
   const isTest = (mode) => ORDER.includes(mode);
   /** Does a category change the pass line of this test? */
   const usesCategory = (mode) => !!(MODES[mode] && MODES[mode].rule.limits && MODES[mode].rule.limits.general !== MODES[mode].rule.limits.others);
@@ -381,9 +466,12 @@
     if (R.kind === 'kdph') {
       const enough = n.correctStrokes >= R.correctStrokes;
       const kdph = Math.round((n.correctStrokes * 60) / used);
+      // an exam that sets no error limit (the forces' Head Constable test): the correct key depressions alone
+      const within = (l) => l === null || pct <= l;
       return { ...base, label: 'Correct key depressions', value: n.correctStrokes, text: `${n0(n.correctStrokes)} correct key depressions`, needed: R.correctStrokes, kdph,
-        passed: enough && pct <= lim, passedGeneral: enough && pct <= gen,
-        working: [`Correct key depressions: ${n0(n.correctStrokes)} of the ${n0(R.correctStrokes)} needed in ${minutes} minutes (${n0(kdph)} an hour)`, lines.mistakes, lines.pct, lines.limit] };
+        passed: enough && within(lim), passedGeneral: enough && within(gen),
+        working: [`Correct key depressions: ${n0(n.correctStrokes)} of the ${n0(R.correctStrokes)} needed in ${minutes} minutes (${n0(kdph)} an hour)`, lines.mistakes, lines.pct,
+          lim === null ? 'No error limit: mistakes count only as the key depressions they cost' : lines.limit] };
     }
     if (R.kind === 'net') {
       const grossRaw = n.strokes / 5 / used;
@@ -457,7 +545,10 @@
     if (o.category !== undefined && o.category !== null && o.category !== '' && !isCategory(o.category)) return { ok: false, field: 'category', message: 'Choose a category from the list.' };
     const category = isCategory(o.category) ? o.category : 'ur';
     const secs = Math.min(seconds, limit);
-    const want = words(p.text), got = words(typed);
+    const once = words(p.text), got = words(typed);
+    // a test with restart (RRB): after the last word the passage starts again, and those words count too
+    let want = once;
+    if (M.restart && once.length) while (want.length < got.length + BAND) want = want.concat(once);
     const text = typed.replace(/\r/g, '').replace(/[\n\t]/g, ' ').replace(/\s+$/, '');
     const strokes = text.length;
     let a = mark(want, got, o);
@@ -472,11 +563,11 @@
     const net = Math.max(0, gross - mistakes / minutes);
     const correct = Math.min(a.correctStrokes, strokes);
     const pct = a.reached ? (100 * mistakes) / a.reached : 0;
-    const finished = a.reached >= want.length;
+    const finished = a.reached >= once.length;
     const exam = judge(mode, { strokes, correctStrokes: correct, full: a.full, half: a.half, words: a.reached, seconds: secs, finished }, category);
     return {
       ok: true, mode, passageId, category, seconds: r1(secs), minutes: M.minutes, strokes, correctStrokes: correct,
-      words: a.reached, passageWords: want.length, typedWords: got.length, finished,
+      words: a.reached, passageWords: once.length, typedWords: got.length, finished,
       full: a.full, half: a.half, mistakes, mistakesPct: r2(pct),
       grossWpm: r1(gross), netWpm: r1(net), kdph: Math.round((correct * 60) / minutes),
       accuracy: strokes ? r1((100 * correct) / strokes) : 0,
@@ -496,7 +587,7 @@
     const M = MODES[mode], R = M.rule, lim = limitOf(R, category);
     const forCat = usesCategory(mode) ? ` (the limit for ${categoryOf(category).short} candidates)` : '';
     if (R.kind === 'errorPct') return `${n0(R.strokes)} key depressions in ${M.minutes} minutes, with mistakes at ${n2(lim)}% of the words or less${forCat}`;
-    if (R.kind === 'kdph') return `${n0(R.correctStrokes)} correct key depressions in ${M.minutes} minutes, with mistakes at ${n2(lim)}% of the words or less${forCat}`;
+    if (R.kind === 'kdph') return `${n0(R.correctStrokes)} correct key depressions in ${M.minutes} minutes` + (lim === null ? '' : `, with mistakes at ${n2(lim)}% of the words or less${forCat}`);
     return M.goal;
   }
 
@@ -515,7 +606,7 @@
       return { passed: false, text: `Speed reached, but ${over}` };
     }
     if (R.kind === 'kdph') {
-      if (j.passed) return { passed: true, text: `You met the goal: ${n0(res.correctStrokes)} correct key depressions (${n0(j.kdph)} an hour), ${within}.${general}` };
+      if (j.passed) return { passed: true, text: `You met the goal: ${n0(res.correctStrokes)} correct key depressions (${n0(j.kdph)} an hour)` + (j.limitPct === null ? '.' : `, ${within}.${general}`) };
       if (res.correctStrokes < R.correctStrokes) return { passed: false, text: `${n0(res.correctStrokes)} correct key depressions of the ${n0(R.correctStrokes)} needed.` };
       return { passed: false, text: `Enough correct key depressions, but ${over}` };
     }
@@ -534,6 +625,6 @@
     return { passed: false, text: `${n1(j.speed)} words a minute after mistakes, below the ${R.wpm} needed.` };
   }
 
-  root.TC_EXAMS = { MODES, ORDER, isTest, usePassages, MISTAKES, paragraphMistakes, RULE_KINDS, CATEGORIES, categoryOf, isCategory, usesCategory, limitOf, passages, passage, words, compare,
+  root.TC_EXAMS = { MODES, GROUPS, ORDER, isTest, usePassages, MISTAKES, paragraphMistakes, RULE_KINDS, CATEGORIES, categoryOf, isCategory, usesCategory, limitOf, passages, passage, words, compare,
     align, alignFast, replay, mark, judge, score, headline, goalText, verdict, MAX_TYPED, BAND };
 })(typeof globalThis !== 'undefined' ? globalThis : window);

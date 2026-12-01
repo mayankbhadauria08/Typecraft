@@ -6,7 +6,8 @@
 // also be shown on screen), SSC's revised guidelines for evaluating typing test and DEST scripts.
 // Error limits (checked 30 Nov 2026): CHSL 2025 DEO skill test 5% unreserved, 7% every other category (final
 // result, 7 October 2026, as reported from the write-up); SSC's own CHSL 2018 write-up set the same for the DEST.
-// The practice test is shared/exam-rules.js 'ssc-dest'.
+// The DEST starts with a 5-minute trial passage (CGL notice, as summarised in the research of 30 Nov 2026).
+// The practice tests are shared/exam-rules.js 'ssc-dest' (8,000 an hour, with the trial) and 'ssc-deo-a' (15,000 an hour).
 import { icon } from '../../layout.js';
 import { builtIn } from '../../passages/index.js';
 import { factsTable, dataTable, faqSection, practiceNote, related } from './exam-seo.js';
@@ -33,7 +34,9 @@ export const faq = [
   ['Is the passage in English or Hindi?',
     'In English, for both the DEST and the DEO skill test.'],
   ['Is there practice for the 15,000 key depressions test?',
-    'Not as a set test yet. 15,000 an hour is about 50 words a minute, so take the <a href="/typing-test?d=900">15-minute typing test</a> and aim for 50 words a minute with high accuracy.'],
+    'Yes: the DEO Part A practice test. It runs 15 minutes on passages of about 4,000 key depressions, set apart like printed matter, and passes you at 3,750 correct key depressions with mistakes within your category\'s limit. 15,000 an hour is about 50 words a minute.'],
+  ['Is there a trial round?',
+    'The DEST starts with a 5-minute trial passage before the 15-minute test. Our practice offers the same trial round, which isn\'t marked or saved.'],
 ];
 
 export default `
@@ -42,7 +45,7 @@ export default `
     <span class="eyebrow">Exam practice</span>
     <h1>SSC DEST and DEO skill test</h1>
     <p class="lede">Some SSC posts ask for a data entry test instead of a typing test: Tax Assistant in the CGL exam takes the Data Entry Speed Test (DEST), and Data Entry Operator (DEO) in the CHSL exam takes a skill test. Both are measured in key depressions an hour, not words a minute, and both count only what you enter correctly.</p>
-    <div class="actions"><a class="btn btn-primary" href="/exam-practice?test=ssc-dest">${icon('play')} Start the practice test</a><a class="btn btn-ghost" href="/guides/key-depressions-per-hour">Key depressions, explained</a></div>
+    <div class="actions"><a class="btn btn-primary" href="/exam-practice?test=ssc-dest">${icon('play')} Start the practice test</a><a class="btn btn-ghost" href="/exam-practice?test=ssc-deo-a">Part A practice: 15,000 an hour</a><a class="btn btn-ghost" href="/guides/key-depressions-per-hour">Key depressions, explained</a></div>
   </header>
 </div>
 
@@ -52,7 +55,7 @@ export default `
     ${factsTable('The SSC data entry tests at a glance', [
       ['Which posts', '<b>CGL:</b> Tax Assistant (CBIC and CBDT), the Data Entry Speed Test. <b>CHSL:</b> Data Entry Operator (DEO and DEO Grade A), the skill test.'],
       ['Speed', '8,000 key depressions an hour. For DEO Grade A posts in the few departments the CHSL notice names, 15,000 an hour.'],
-      ['Time', '15 minutes. Candidates eligible for a scribe get extra time: check your notice.'],
+      ['Time', '15 minutes. Candidates eligible for a scribe get extra time: check your notice. The DEST starts with a 5-minute trial passage.'],
       ['Passage', 'In English: about 2,000 key depressions in CGL, 2,000 to 2,200 for the CHSL DEO test, and 3,700 to 4,000 for the 15,000-an-hour test. It may be printed on paper or shown on screen.'],
       ['How it is judged', 'In the notice\'s words, on the correct entry of words and key depressions from the passage. Typing fast with mistakes doesn\'t pass you.'],
       ['Result', 'Qualifying: pass or fail. It adds no marks.'],
@@ -75,10 +78,10 @@ export default `
     <div class="card">
       <h3>Our practice test, next to the real one</h3>
       <ul class="ticks" style="font-size:15px">
-        <li>${icon('check')}<span>15 minutes, with a passage of about 2,250 key depressions on screen.</span></li>
+        <li>${icon('check')}<span>15 minutes, with a passage of about 2,250 key depressions on screen, after a 5-minute trial round if you want one.</span></li>
         <li>${icon('check')}<span>Backspace works, and you can't type more words than the passage has.</span></li>
         <li>${icon('check')}<span>It passes you at 2,000 correct key depressions (the letters and spaces of the words you typed exactly right), with mistakes within your category's limit: 5% of the words unreserved, 7% for others.</span></li>
-        <li>${icon('info')}<span>It practises the 8,000-an-hour test. For 15,000 an hour, use the 15-minute <a href="/typing-test?d=900">typing test</a> and aim for 50 words a minute.</span></li>
+        <li>${icon('check')}<span>For 15,000 an hour, the <a href="/exam-practice?test=ssc-deo-a">DEO Part A practice test</a>: ${builtIn('ssc-deo-a').length} passages of about 4,000 key depressions, set apart like printed matter, and 3,750 correct key depressions to pass.</span></li>
         <li>${icon('info')}<span>On your own computer and keyboard, with ${builtIn('ssc-dest').length} passages written by TypeCraft. Most are in paragraphs, with plenty of figures.</span></li>
       </ul>
       <div class="actions" style="margin-top:16px"><a class="btn btn-primary btn-sm" href="/exam-practice?test=ssc-dest">${icon('play')} Start the practice test</a></div>

@@ -5,8 +5,10 @@ import '../site/site.js'; // defines globalThis.TC_ICONS (the same icons the bro
 
 const ICONS = globalThis.TC_ICONS || {};
 export const icon = (name) => ICONS[name] || '';
-/** Bump when site/site.css or site/site.js change in a way old cached copies would break. */
-export const ASSET_VERSION = '13';
+/** Bump when site/site.css, site/site.js or a page's own scripts change in a way old cached copies would break.
+ *  Every page script carries it (?v=), so the app's service worker, which serves files from its cache first,
+ *  fetches the new ones (the exam practice page and the Worker must mark with the same shared/exam-rules.js). */
+export const ASSET_VERSION = '14';
 
 export function esc(v) {
   return String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -172,7 +174,7 @@ function siteFooter(ctx) {
   <div class="foot-grid">
     <div class="foot-brand">${brand('/')}<p class="muted">A calm, thorough typing course: 78 lessons, a coach that finds your weak keys, and an arcade to practise in. Made in India.</p></div>
     <nav aria-label="Product"><h2 class="foot-h">Product</h2><a href="/practice">Typing practice</a><a href="/typing-test">Typing test</a><a href="/exam-practice">Exam practice</a><a href="/features">Features</a><a href="/pricing">Pricing</a><a href="/get-the-app">Get the app</a></nav>
-    <nav aria-label="Exams"><h2 class="foot-h">Exams</h2><a href="/ssc-chsl-typing-test">SSC CHSL typing test</a><a href="/ssc-dest-typing-test">SSC DEST and DEO</a><a href="/cpct-typing-test">MP CPCT typing test</a><a href="/10-minute-typing-test">10-minute typing test</a><a href="/guides">Typing test guides</a></nav>
+    <nav aria-label="Exams"><h2 class="foot-h">Exams</h2><a href="/ssc-chsl-typing-test">SSC CHSL typing test</a><a href="/ssc-dest-typing-test">SSC DEST and DEO</a><a href="/rrb-ntpc-typing-test">RRB NTPC typing test</a><a href="/cpct-typing-test">MP CPCT typing test</a><a href="/delhi-police-hcm-typing-test">Delhi Police HCM</a><a href="/upsssc-typing-test">UPSSSC typing test</a><a href="/10-minute-typing-test">10-minute typing test</a><a href="/guides">All exam pages and guides</a></nav>
     <nav aria-label="Company"><h2 class="foot-h">Company</h2><a href="/about">About</a><a href="/contact">Contact</a><a href="/faq">FAQ</a></nav>
     <nav aria-label="Legal"><h2 class="foot-h">Legal</h2><a href="/privacy">Privacy policy</a><a href="/terms">Terms of service</a><a href="/refund-policy">Refund &amp; cancellation</a><a href="/institute-terms">Terms for institutes</a></nav>
   </div>
@@ -225,7 +227,8 @@ export function renderPage(page, ctx, body) {
   const jsonld = (ctx.jsonld || []).map((j) => `<script type="application/ld+json">${scriptJson(j)}</script>`).join('\n');
   const boot = { user: ctx.user || null, entitlements: ctx.entitlements || null, role: ctx.role || null };
   const data = ctx.data !== undefined ? `<script type="application/json" id="tc-data">${scriptJson(ctx.data)}</script>` : '';
-  const scripts = ['/site/site.js?v=' + ASSET_VERSION, ...(page.scripts || [])]
+  const scripts = ['/site/site.js', ...(page.scripts || [])]
+    .map((src) => (src.startsWith('/') && !src.includes('?') ? `${src}?v=${ASSET_VERSION}` : src))
     .map((src) => `<script src="${esc(src)}" defer></script>`).join('');
   return `<!DOCTYPE html>
 <html lang="en-IN" data-theme="dark" data-layout="${esc(layout)}">

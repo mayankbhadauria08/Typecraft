@@ -247,6 +247,61 @@ test('the passage bank: sizes for each test, plain ASCII, paragraphs, figures, t
   assert.ok(X.passage('ssc-typing', 's1').text.length === 1875, 's1 unchanged');
 });
 
+test("twelve tests: each exam's screen, a set of passages the right size, and its own page", async () => {
+  const { FITS, SETS } = await import('../src/passages/index.js');
+  assert.deepEqual(X.GROUPS.map((g) => g.id), ['ssc', 'central', 'delhi', 'state']);
+  assert.deepEqual(X.ORDER, ['ssc-typing', 'ssc-dest', 'ssc-deo-a', 'rrb-ntpc', 'capf-hcm', 'epfo-ssa', 'sc-jca', 'delhi-police-hcm', 'dda-jsa', 'dsssb-ldc', 'cpct', 'upsssc-english']);
+  const pick = (k) => X.ORDER.filter((m) => X.MODES[m][k]).map((m) => [m, X.MODES[m][k]]);
+  assert.deepEqual(pick('trial'), [['ssc-dest', 5], ['rrb-ntpc', 1], ['dda-jsa', 2], ['cpct', 5]]);
+  assert.deepEqual(pick('paper').map(([m]) => m), ['ssc-deo-a', 'delhi-police-hcm']);
+  assert.deepEqual(pick('restart').map(([m]) => m), ['rrb-ntpc']);
+  assert.deepEqual(pick('wordLimit').map(([m]) => m), ['ssc-typing', 'ssc-dest', 'ssc-deo-a'], "only SSC's software stops at the passage's words");
+  assert.deepEqual(X.ORDER.filter((m) => !X.MODES[m].backspace), ['rrb-ntpc', 'cpct']);
+  assert.deepEqual(X.ORDER.filter((m) => X.MODES[m].note), ['rrb-ntpc', 'capf-hcm', 'epfo-ssa', 'dsssb-ldc', 'upsssc-english'], 'where a notice is silent, the test says so');
+  for (const m of X.ORDER) {
+    const M = X.MODES[m], list = X.passages(m);
+    assert.ok(X.RULE_KINDS.includes(M.rule.kind) && M.group && /^\/[a-z0-9-]+$/.test(M.page) && M.certificate && M.goal, m);
+    assert.ok(list.length >= 30 && FITS[m], m);
+    for (const p of list) assert.ok(p.text.length >= FITS[m][0] && p.text.length <= FITS[m][1], `${m} ${p.id}: ${p.text.length}`);
+    assert.equal(new Set(list.map((p) => p.title)).size, list.length, `${m}: titles unique`);
+    assert.deepEqual(list.filter((p) => p.sample).length, 2, `${m}: a sample of two`);
+    assert.ok(X.goalText(m, 'obc').length > 20);
+  }
+  // DEO Part A: a data entry passage, then a 10-minute one, about 4,000; 5-minute passages: one paragraph, whole sentences
+  for (const p of SETS.deoA) assert.ok(p.text.length >= 3950 && p.text.length <= 4300 && countsOf(p).paragraphs >= 2, p.id);
+  assert.equal(X.passage('ssc-deo-a', 'a1').text, text('ssc-dest', 'd1') + '\n' + text('ssc-typing', 's16'));
+  for (const p of SETS.upsssc) assert.ok(p.text.length >= 1000 && p.text.length <= 1300 && !/\n/.test(p.text) && /[.!?]["')]?$/.test(p.text), p.id);
+  assert.ok(text('ssc-typing', 's7').replace(/\n/g, ' ').startsWith(text('upsssc-english', 'u7')));
+});
+
+test("RRB's restart: after the last word the passage starts again, and those words count", () => {
+  const once = text('rrb-ntpc', 's1'), again = X.words(once).slice(0, 60).join(' ');
+  const r = X.score('rrb-ntpc', 's1', once + ' ' + again, 600, { optimal: true });
+  assert.deepEqual([r.full, r.half, r.finished, r.passageWords, r.typedWords], [0, 0, true, X.words(once).length, X.words(once).length + 60]);
+  assert.equal(r.exam.speed, Math.floor((once.length + 1 + again.length) / 5) / 10, 'every word typed counts');
+  // the Worker, given the path, agrees; without one it lines them up itself
+  assert.deepEqual([X.score('rrb-ntpc', 's1', once + ' ' + again, 600, { path: r.path }).full, X.score('rrb-ntpc', 's1', once + ' ' + again, 600).full], [0, 0]);
+  // a test without restart: the words after the passage are extra words
+  assert.equal(X.score('dda-jsa', 's1', once + ' ' + again, 600, { optimal: true }).full, 60);
+  // a slip in the second time through is a mistake like any other
+  const slip = X.score('rrb-ntpc', 's1', once + ' ' + again.replace(/\S+$/, 'xyzzy'), 600, { optimal: true });
+  assert.equal(slip.full, 1);
+});
+
+test("an exam with no error limit (the forces' Head Constable test): only the correct key depressions count", () => {
+  const words = W('capf-hcm', 's2'), typed = words.map((w, i) => (i % 12 === 5 ? w + 'x' : w)).join(' ');
+  const r = X.score('capf-hcm', 's2', typed, 600, { optimal: true });
+  assert.ok(r.mistakesPct > 7, `${r.mistakesPct}% mistakes`);
+  assert.equal(r.exam.passed, r.correctStrokes >= 1750);
+  assert.equal(r.exam.working.at(-1), 'No error limit: mistakes count only as the key depressions they cost');
+  assert.equal(X.goalText('capf-hcm', 'sc'), '1,750 correct key depressions in 10 minutes');
+  assert.equal(X.usesCategory('capf-hcm'), false);
+  const short = X.score('capf-hcm', 's2', words.slice(0, 200).join(' '), 600);
+  assert.match(X.verdict(short).text, /^\d[\d,]* correct key depressions of the 1,750 needed\.$/);
+  const clean = X.score('capf-hcm', 's2', words.join(' '), 600);
+  assert.match(X.verdict(clean).text, /^You met the goal: [\d,]+ correct key depressions \([\d,]+ an hour\)\.$/);
+});
+
 test('passages come from the server: a test\'s set, with counts; the old public file is gone', async () => {
   const anyone = K.client();
   let r = await anyone('GET', '/api/exams/passages?mode=ssc-dest');

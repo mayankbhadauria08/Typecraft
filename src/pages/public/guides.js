@@ -24,7 +24,7 @@ export default `
   <section aria-labelledby="e-h" style="padding-bottom:24px">
     <h2 id="e-h" class="section-title">Exam pages</h2>
     ${linkCards(EXAM_PAGES)}
-    <p class="muted" style="margin-top:16px">Ready to practise? <a href="/exam-practice">Exam practice</a> has three full-length tests marked with full and half mistakes, and the <a href="/typing-test">typing test</a> checks your speed in anything from 15 seconds to 15 minutes.</p>
+    <p class="muted" style="margin-top:16px">Ready to practise? <a href="/exam-practice">Exam practice</a> has twelve full-length tests, each marked the way its exam marks it, and the <a href="/typing-test">typing test</a> checks your speed in anything from 15 seconds to 15 minutes.</p>
   </section>
 </div>
 `;

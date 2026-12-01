@@ -491,7 +491,18 @@ form{margin:0}
 /* exam practice (docs/EXAM-MODES.md) */
 .ex-note{font-size:14.5px;max-width:70ch}
 .ex-cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-bottom:8px}
-.ex-card .card-head h2{font-size:20px}
+.ex-card .card-head h3{font-size:19px}
+.ex-jump{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 18px}
+.ex-jump a{display:inline-flex;gap:6px;align-items:center;padding:7px 14px;border:1px solid var(--line);border-radius:999px;background:var(--surface);color:var(--text);font-size:14.5px;text-decoration:none}
+.ex-jump a:hover{border-color:var(--teal)}
+.ex-group{margin-bottom:22px;scroll-margin-top:84px}
+.ex-group-h{font-size:22px;margin:0 0 12px}
+.ex-card-note{display:flex;gap:8px;align-items:flex-start;margin:0;font-size:14px;line-height:1.45}
+.ex-card-note svg{flex:none;width:16px;height:16px;margin-top:2px}
+.ex-card-go{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end}
+/* a printed passage (Delhi Police, SSC DEO Part A): a plain sheet in a book face */
+.ex-passage.ex-printed{background:#fdfcf8;color:#1d1b16;font:400 17.5px/1.7 "Times New Roman",Times,Georgia,serif;box-shadow:0 1px 2px rgba(0,0,0,.18),0 8px 18px -10px rgba(0,0,0,.35)}
+.ex-print-sheet{display:none}
 .ex-for{font-size:14px;margin-top:4px}
 .ex-facts{display:grid;gap:10px;margin:0}
 .ex-facts > div{display:grid;grid-template-columns:7.5em minmax(0,1fr);gap:10px;align-items:baseline}
@@ -644,6 +655,11 @@ form{margin:0}
   *,*::before,*::after{animation-duration:.001ms!important;animation-iteration-count:1!important;transition:none!important;scroll-behavior:auto!important}
 }
 @media print{
+  body.ex-printing>*:not(.ex-print-sheet),body.ex-printing::before,body.ex-printing::after{display:none!important}
+  body.ex-printing .ex-print-sheet{display:block;color:#000;background:#fff;font:400 13pt/1.65 "Times New Roman",Times,Georgia,serif}
+  .ex-print-sheet h1{font:600 15pt/1.3 "Times New Roman",Times,Georgia,serif;margin:0 0 12pt}
+  .ex-print-sheet p{margin:0 0 9pt;text-indent:2.5em}
+  .ex-print-sheet .ex-print-foot{margin-top:18pt;text-indent:0;font-size:9pt;color:#555}
   body{background:#fff;color:#000}
   .site-head,.site-foot,.app-head,.side-nav,.auth-head,.auth-foot,.toasts,.no-print{display:none!important}
   .shell{display:block;padding:0}

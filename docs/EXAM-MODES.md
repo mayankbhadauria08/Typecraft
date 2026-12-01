@@ -16,6 +16,7 @@ code on every certificate that anyone can check on a public page.
 | 6 | Word order and paragraphs marked as SSC does, mistakes labelled, drills (§8) | built (exam course step 2) |
 | 7 | The passage bank: 30 passages a test, private to the Worker, served by the API (§9) | built (exam course step 3a) |
 | 8 | Passages kept in the database: TypeCraft's own from the console, an institute's own for its tests (§10, migration 0019) | built (exam course step 3b) |
+| 9 | Each exam's screen (trial round, restart, printed passage) and nine more tests: twelve in all, each with its exam page (§11) | built (exam course step 4) |
 
 ## 1. Decisions
 
@@ -260,3 +261,47 @@ The research behind this is the doc "Government typing exams: research and cours
 - **Going live**: take a restore bookmark, then apply `migrations/0019_exam_passages.sql` by hand (never
   `wrangler d1 migrations apply`). System health detects it by its table and indexes.
 - Tests: `tests/exam-passages.test.mjs`.
+
+## 11. Twelve tests, each with its exam's screen (exam course step 4)
+
+Sources: the research of 30 November 2026 (project doc `claude/exam-course-research.md` and the doc it links to).
+Where a notice was silent the test says what it does instead (`MODES[mode].note`), and so does its page.
+
+| Test (`mode`) | Group | Time | Rule | Screen | Passages (set) | Page |
+| --- | --- | --- | --- | --- | --- | --- |
+| SSC typing (`ssc-typing`) | SSC | 10 | errorPct 1,750, 7% / 10% | Backspace, word limit, paragraphs | `ssc` | /ssc-chsl-typing-test |
+| SSC data entry (`ssc-dest`) | SSC | 15 | kdph 2,000, 5% / 7% | as SSC, trial 5 min | `dest` | /ssc-dest-typing-test |
+| SSC DEO Part A (`ssc-deo-a`) | SSC | 15 | kdph 3,750 (15,000 an hour), 5% / 7% | as SSC, printed | `deoA` | /ssc-dest-typing-test |
+| RRB NTPC (`rrb-ntpc`) | central | 10 | forgiven: 30 wpm, 5% forgiven, 10 words a mistake | no Backspace, restart, trial 1 min | `ssc` | /rrb-ntpc-typing-test |
+| CAPF HCM (`capf-hcm`) | central | 10 | kdph 1,750 (10,500 an hour), no error limit | Backspace | `ssc` | /capf-hcm-typing-test |
+| EPFO SSA (`epfo-ssa`) | central | 10 | net 35 (formula not published) | Backspace | `ssc` | /epfo-ssa-typing-test |
+| Supreme Court JCA (`sc-jca`) | central | 10 | errorPctNet: 35 wpm, 3% | Backspace | `ssc` | /supreme-court-jca-typing-test |
+| Delhi Police HCM (`delhi-police-hcm`) | delhi | 10 | penalty: 30 wpm, 10 words a mistake, 10 to 25 marks | Backspace, printed | `dest` | /delhi-police-hcm-typing-test |
+| DDA JSA (`dda-jsa`) | delhi | 10 | penalty: 35 wpm, 10 words a mistake | Backspace, trial 2 min | `ssc` | /dda-jsa-typing-test |
+| DSSSB LDC (`dsssb-ldc`) | delhi | 10 | net 35 (formula not found) | Backspace | `ssc` | /dsssb-typing-test |
+| CPCT English (`cpct`) | state | 15 | net 30 over the full time | no Backspace, trial (mock) 5 min | `cpct` | /cpct-typing-test |
+| UPSSSC English (`upsssc-english`) | state | 5 | freeErrors: 30 wpm, 5 free, 5 words each (coaching sites) | Backspace | `upsssc` | /upsssc-typing-test |
+
+- **The screen's switches** (`MODES[mode]`): `backspace`; `wordLimit` (SSC's software: no more words than the
+  passage); `restart` (RRB: after the last word the passage starts again, and those words count: marking lines the
+  typing up with the passage repeated as often as needed); `paragraphs`; `trial` (minutes of a trial round, offered
+  on the card, not marked or saved: a summary, the mistakes, then "Start the test"); `paper` (the passage looks like
+  a printed sheet in a book face, and "Print it" prints the passage alone); `note`. Every test stops at its time;
+  none highlights words or scrolls the passage. Where there is no word limit, the page says when the end of the
+  passage is reached (RRB: start again).
+- **Marking**: `kdph` works without `limits` (CAPF: only correct key depressions count). The page shows each exam's
+  working. Certificates for the exams that take words off their own way (RRB, DDA, Delhi Police, UPSSSC, Supreme
+  Court) show that speed, "words a minute after mistakes, the exam's way"; the others keep net speed.
+- **Passages**: `deoA` pairs each data entry passage with a 10-minute one (3,989 to 4,084 key depressions);
+  `upsssc` is the opening of each 10-minute passage, in one paragraph, ending on a sentence (1,124 to 1,297). `FITS`
+  gives every test the size an added passage must have. Seven tests share the `ssc` set: TypeCraft's own extras are
+  per test (§10).
+- **Institutes** can schedule and assign any of the twelve; the batch page's exam table has a column only for the
+  tests its students have taken.
+- **Pages**: eight new exam pages built from one shape (`src/pages/public/exam-page-kit.js`, which describes our
+  practice test from the rules, so the two can't drift); DEO Part A is on the DEST page, with the DEST's trial. All
+  are in `EXAM_PAGES` (the guides hub and exam practice link every one; the footer the main ones) and in
+  `/sitemap.xml`. The sitemap is not submitted to Search Console until the owner says so.
+- **Cached scripts**: every page script now carries `?v=` `ASSET_VERSION` (14), so the app's service worker, which
+  serves files from its cache first, can't keep an old `shared/exam-rules.js` that disagrees with the Worker.
+- No migration. Tests: `tests/exams.test.mjs`, `tests/exam-pages.test.mjs`.

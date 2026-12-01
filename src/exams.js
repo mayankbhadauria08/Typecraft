@@ -211,11 +211,14 @@ export function levelView(l, c) {
     wpm: Math.round(l.wpm), accuracy: Math.round(l.accuracy), seconds: Math.round(l.seconds), at: l.at,
     code: c ? showCode(c.code) : null, shared: c ? !!c.shared : null };
 }
+/** The exams that take words off for mistakes their own way (RRB, DDA, Delhi Police, UPSSSC, Supreme Court): their speed is the figure. */
+const OWN_SPEED = ['forgiven', 'penalty', 'freeErrors', 'errorPctNet'];
 export function examView(e, c) {
   const M = X.MODES[e.mode] || { certificate: 'Typing test', minutes: 0 };
+  const own = !!(M.rule && OWN_SPEED.includes(M.rule.kind));
   // rounded down, so a certificate never shows more than was typed (41.6 wpm is 41, 0.29% mistakes is 99% right)
-  const wpm = Math.floor(e.net_wpm);
-  return { kind: 'exam', id: e.id, mode: e.mode, title: `${wpm} net words a minute`, test: M.certificate,
+  const wpm = Math.floor(own ? figureOf(e).value : e.net_wpm);
+  return { kind: 'exam', id: e.id, mode: e.mode, title: own ? `${wpm} words a minute after mistakes, the exam's way` : `${wpm} net words a minute`, test: M.certificate,
     wpm, grossWpm: e.gross_wpm, kdph: e.kdph, mistakesPct: e.mistakes_pct, accuracy: Math.max(0, Math.floor(100 - e.mistakes_pct)),
     seconds: Math.round(M.minutes * 60), at: e.created_at, code: c ? showCode(c.code) : null, shared: c ? !!c.shared : null };
 }

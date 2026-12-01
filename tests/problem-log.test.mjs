@@ -38,7 +38,7 @@ test('#7 Learning access: a search also finds customers, so you can give one an 
 
 test('#8 search titles and descriptions fit what Google shows; About is not "About TypeCraft · TypeCraft"', async () => {
   const exam = (await K.client()('GET', '/exam-practice')).text;
-  assert.equal(titleOf(exam), 'Free SSC, DEST and CPCT typing test practice · TypeCraft');
+  assert.equal(titleOf(exam), 'Typing exam practice: SSC, RRB, CPCT and more · TypeCraft');
   assert.ok(titleOf(exam).length <= 60, titleOf(exam).length);
   assert.ok(descOf(exam).length <= 155, descOf(exam).length);
   assert.equal(titleOf((await K.client()('GET', '/about')).text), 'About TypeCraft');

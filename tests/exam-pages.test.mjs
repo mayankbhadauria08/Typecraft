@@ -25,7 +25,9 @@ const EXAMS = EXAM_PAGES.map((p) => p.path);
 const GUIDE_PATHS = ['/guides', ...GUIDES.map((p) => p.path)];
 
 test('each exam page renders with its rules, a practice link, an FAQ and JSON-LD', async () => {
-  const practice = { '/ssc-chsl-typing-test': 'ssc-typing', '/ssc-dest-typing-test': 'ssc-dest', '/cpct-typing-test': 'cpct' };
+  const practice = Object.fromEntries(X.ORDER.filter((m) => m !== 'ssc-deo-a').map((m) => [X.MODES[m].page, m]));
+  assert.equal(Object.keys(practice).length, 11, "every test has its exam's page (DEO Part A is on the DEST page)");
+  assert.ok(EXAMS.every((p) => p === '/10-minute-typing-test' || practice[p]), 'and every exam page has its test');
   for (const path of EXAMS) {
     const r = await get(path);
     assert.equal(r.status, 200, path);
@@ -95,13 +97,31 @@ test('what the pages say about our practice tests matches the tests themselves',
   assert.equal(X.MODES.cpct.backspace, false); assert.equal(X.MODES.cpct.minutes, 15); assert.equal(X.MODES.cpct.rule.kind, 'net'); assert.equal(X.MODES.cpct.rule.wpm, 30);
   assert.ok(X.passages('cpct').every((p) => near(p.text.length, 4000) || p.text.length > 4000) && cpct.includes('about 4,000 key depressions'));
   assert.ok(cpct.includes('30 net words a minute over the full 15 minutes'));
+  // the newer pages describe their practice test from the rules themselves (src/pages/public/exam-page-kit.js)
+  for (const m of ['rrb-ntpc', 'capf-hcm', 'epfo-ssa', 'sc-jca', 'delhi-police-hcm', 'dda-jsa', 'dsssb-ldc', 'upsssc-english']) {
+    const M = X.MODES[m], page = textOf((await get(M.page)).text);
+    assert.ok(page.includes(`It passes you at ${M.goal}.`), `${M.page}: its goal`);
+    assert.ok(page.includes(`about ${Math.round(min(m) / 50) * 50} key depressions`.replace(/(\d)(\d{3})\b/, '$1,$2')), `${M.page}: its passages`);
+    assert.ok(page.includes(M.backspace ? 'Backspace works.' : 'Backspace is switched off'), `${M.page}: Backspace`);
+    if (M.trial) assert.ok(page.includes(`after a ${M.trial}-minute trial round`), `${M.page}: the trial round`);
+    if (M.restart) assert.ok(page.includes('you start the passage again, and every word counts'), M.page);
+    if (M.paper) assert.ok(page.includes('set apart like a printed sheet'), M.page);
+  }
+  // the worked examples on the pages are what our marking gives
+  const ex = (rule, minutes, n) => { X.MODES.__p = { id: '__p', minutes, rule }; try { return X.judge('__p', { correctStrokes: 0, half: 0, seconds: minutes * 60, ...n }, 'ur'); } finally { delete X.MODES.__p; } };
+  assert.equal(ex(X.MODES['dda-jsa'].rule, 10, { strokes: 1850, full: 5, words: 370 }).speed, 32);
+  assert.equal(ex(X.MODES['delhi-police-hcm'].rule, 10, { strokes: 2000, full: 10, words: 400 }).marks, 10);
+  assert.equal(ex(X.MODES['upsssc-english'].rule, 5, { strokes: 825, full: 11, words: 165 }).speed, 27);
+  assert.equal(ex(X.MODES['sc-jca'].rule, 10, { strokes: 1900, full: 8, words: 380 }).speed, 37.2);
+  assert.equal(ex(X.MODES['sc-jca'].rule, 10, { strokes: 1900, full: 14, words: 380 }).passed, false);
+  assert.equal(ex(X.MODES['rrb-ntpc'].rule, 10, { strokes: 2000, full: 30, words: 400 }).speed, 30);
 });
 
 test('the 10-minute page is the typing test set to 10 minutes; the typing test has 15 s to 15 min and an FAQ', async () => {
   const ten = await get('/10-minute-typing-test');
   assert.ok(ten.text.includes('data-d="600" aria-pressed="true"'));
   assert.equal((ten.text.match(/aria-pressed="true"/g) || []).filter(Boolean).length, 2, 'one length and one text kind chosen');
-  assert.ok(ten.text.includes('src="/site/js/typing-test.js"'));
+  assert.ok(ten.text.includes('src="/site/js/typing-test.js?v='));
   assert.match(ten.text, /id="ttTime">10:00</);
   const tt = await get('/typing-test');
   for (const d of [15, 30, 60, 120, 300, 600, 900]) assert.ok(tt.text.includes(`data-d="${d}"`), `${d} s`);
@@ -114,9 +134,11 @@ test('the new pages are in the sitemap, in the footer, and linked from exam prac
   const map = (await get('/sitemap.xml')).text;
   for (const p of [...EXAMS, ...GUIDE_PATHS]) assert.ok(map.includes(`<loc>${BASE}${p}</loc>`), `${p} in the sitemap`);
   const home = (await get('/')).text;
-  for (const p of [...EXAMS, '/guides']) assert.ok(home.includes(`href="${p}"`), `${p} in the footer`);
+  for (const p of ['/ssc-chsl-typing-test', '/ssc-dest-typing-test', '/rrb-ntpc-typing-test', '/cpct-typing-test', '/10-minute-typing-test', '/guides']) assert.ok(home.includes(`href="${p}"`), `${p} in the footer`);
+  const hub = (await get('/guides')).text;
+  for (const p of EXAMS) assert.ok(hub.includes(`href="${p}"`), `the guides page links to ${p}`);
   const ex = (await get('/exam-practice')).text;
-  for (const p of ['/ssc-chsl-typing-test', '/ssc-dest-typing-test', '/cpct-typing-test', ...GUIDES.map((g) => g.path)]) assert.ok(ex.includes(`href="${p}"`), `exam practice links to ${p}`);
+  for (const p of [...EXAMS.filter((x) => x !== '/10-minute-typing-test'), ...GUIDES.map((g) => g.path)]) assert.ok(ex.includes(`href="${p}"`), `exam practice links to ${p}`);
   // every internal link on the new pages leads somewhere
   const seen = new Set();
   for (const path of [...EXAMS, ...GUIDE_PATHS, '/typing-test', '/exam-practice']) {
