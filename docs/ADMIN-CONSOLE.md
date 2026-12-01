@@ -262,6 +262,7 @@ All are secrets or variables on the `typecraft` Worker in Cloudflare; none are i
 | `ADMIN_EMAIL_CODE=off` | emergency switch: admin sign-in without the emailed code |
 | `WORKERS_PLAN=paid` | larger background batches once on Workers Paid (docs/ADMIN-PHASE-5.md §3) |
 | `RESEND_PLAN=paid` | System health stops measuring against Resend's free plan |
+| `ADMIN_PATH` (a secret) | the console's address instead of `/admin`, for example `/desk-7k2q9xw4`: `/` and 8–64 lower-case letters, digits and hyphens, not one of the site's own addresses (`src/console/config.js` `adminPathOf`; an unusable value keeps `/admin`). With it set, `/admin`, `/admin.html` and `/console` are unknown pages that point nowhere, and every link, menu and email uses the new address. The repository is public, so the address lives only here. The APIs (`/api/admin/*`, `/api/console/*`) keep their addresses: the address hides the sign-in page, the sign-in and permissions protect the console. Tests: `tests/admin-address.test.mjs` |
 
 ## 11. Tests
 

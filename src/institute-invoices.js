@@ -14,6 +14,7 @@ import { HttpError, json, nowIso, clientIp } from './http.js';
 import { audit } from './billing.js';
 import { nextSeq, formatNumber } from './invoices.js';
 import { requireAdmin } from './console/session.js';
+import { CONSOLE_BASE } from './console/config.js';
 import { permissionsFor } from './console/permissions.js';
 import { isId, requireStaff } from './institute-access.js';
 import { uuid } from './crypto.js';
@@ -98,7 +99,8 @@ export async function getConsoleInvoice(request, env, ctx, params) {
   const perms = await permissionsFor(env, who.role);
   if (!perms.includes('institutes.payments') && !perms.includes('revenue.view')) throw new HttpError(403, 'forbidden', 'Your role does not allow this action.');
   if (!isId(params.id, 'ins')) throw new HttpError(404, 'not_found', 'There is no invoice with this number.');
-  return later(async () => json({ invoice: await oneInvoice(env, params.id, params.number) }));
+  // back to the institute in the console (its address comes from the server: it may be secret)
+  return later(async () => json({ invoice: await oneInvoice(env, params.id, params.number), back: `${CONSOLE_BASE}/institutes/${params.id}` }));
 }
 
 /* ---------------- the institute's own copies ---------------- */

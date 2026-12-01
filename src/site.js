@@ -18,7 +18,7 @@ import '../shared/course-meta.js';
 import '../shared/lesson-access.js';
 import notFoundBody, { meta as notFoundMeta } from './pages/public/not-found.js';
 import { serveConsole, isConsolePath } from './console/router.js'; // the new admin console (docs/ADMIN-CONSOLE.md)
-import { CONSOLE_BASE } from './console/config.js';
+import { CONSOLE_BASE, hiddenAddress } from './console/config.js';
 
 const APEX = 'typecrafttyping.in';
 
@@ -220,8 +220,9 @@ export async function servePage(request, env, ctx) {
   if (path === '/arcade') return readOnly ? serveArcade(request, env, url) : new Response('Method not allowed', { status: 405 });
 
   // the admin console moved from /console to /admin (docs/ADMIN-CONSOLE.md §9): old bookmarks and links still work
-  if (path === '/admin.html') return redirect(url, CONSOLE_BASE, 301);
-  if (path === '/console' || path.startsWith('/console/')) return redirect(url, CONSOLE_BASE + path.slice('/console'.length) + url.search, 301);
+  // (not when the console has a secret address: then they are unknown pages, and nothing points to it)
+  if (!hiddenAddress() && path === '/admin.html') return redirect(url, CONSOLE_BASE, 301);
+  if (!hiddenAddress() && (path === '/console' || path.startsWith('/console/'))) return redirect(url, CONSOLE_BASE + path.slice('/console'.length) + url.search, 301);
 
   if (path.length > 1 && path.endsWith('/') && !path.includes('.')) return redirect(url, path.replace(/\/+$/, '') + url.search, 301);
 

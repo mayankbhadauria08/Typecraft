@@ -28,7 +28,8 @@ import * as instituteCheckout from './institute-checkout.js'; // seats bought on
 import * as instituteTests from './institute-tests.js'; // scheduled mock tests for a batch
 import * as instituteWeekly from './institute-weekly.js'; // the Monday email to teachers and admins
 import * as notices from './notices.js';         // notices for learners on the site and in the trainer (docs/ADMIN-PHASE-4.md §5)
-import * as consoleApi from './console/index.js'; // admin console: sign-in, roles and permissions (docs/ADMIN-CONSOLE.md)
+import * as consoleApi from './console/index.js';
+import { useAdminPath } from './console/config.js'; // admin console: sign-in, roles and permissions (docs/ADMIN-CONSOLE.md)
 // names for System health's job record (a module with a cron and no name here shows as "part N")
 const CRON_NAMES = new Map([[billing, 'payments'], [mail, 'email'], [instituteCheckout, 'institute payments'], [instituteMail, 'institute reminders'],
   [instituteWeekly, 'institute Monday email'], [consoleApi, 'console (campaigns, old sign-ins)']]);
@@ -113,6 +114,7 @@ async function handleApi(request, env, ctx) {
 
 export default {
   async fetch(request, env, ctx) {
+    useAdminPath(env); // where the admin console lives (src/console/config.js)
     const { pathname } = new URL(request.url);
     // host rules (www → apex, canonical domain) and every HTML page go through src/site.js
     const early = await site.beforeAll(request, env, ctx);
@@ -139,6 +141,7 @@ export default {
   // part's own work (payments, email, institutes, campaigns); nightly also the learners' totals.
   // Learning history is kept until the account is deleted.
   async scheduled(event, env, ctx) {
+    useAdminPath(env);
     if (!env.DB) return;
     // each part runs on its own (one failing never stops the next); the run is recorded in job_runs for
     // System health, and a failure is emailed to the Super Admins (src/jobs.js, docs/ADMIN-PHASE-5.md §3)
