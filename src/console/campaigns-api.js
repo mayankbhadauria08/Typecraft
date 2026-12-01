@@ -279,7 +279,7 @@ export async function testCampaign(request, env, ctx, params) {
   if (!emailEnabled(env)) throw new HttpError(503, 'email_not_configured', "Email sending isn't set up for this site yet.");
   if (!(await hitLimit(env, `campaign-test:${who.user.id}`, 10, 3600))) throw tooMany(60);
   const sent = await sendTemplate(env, null, { to: who.user.email, userId: who.user.id, template: 'announcement',
-    data: { name: who.user.fullName, subject: `[Test] ${r.subject}`, body: r.body } });
+    data: { name: who.user.fullName, subject: `[Test] ${r.subject}`, body: r.body }, essential: true }); // one email, asked for now
   if (sent.status !== 'sent') throw new HttpError(502, 'not_sent', "The test email couldn't be sent. Look in the email log, then try again.");
   await log(env, who, 'campaign.test', r.id, { to: who.user.email }, request);
   return json({ to: who.user.email, message: `Test sent to ${who.user.email}.` });

@@ -392,18 +392,21 @@
       const ok = await K.confirm({ title: `Email ${people.length} student${people.length === 1 ? '' : 's'}?`, text: 'Each gets this batch’s code and link. People already in your institute, or already invited to this batch, are skipped.', confirmLabel: 'Send' });
       if (!ok) return;
       K.busy(btn, true);
-      let sent = 0; const skipped = [];
+      let sent = 0, later = 0; const skipped = [];
       for (let i = 0; i < people.length; i += 25) {
         status.textContent = `Sending ${Math.min(i + 25, people.length)} of ${people.length}…`;
         const res = await K.api('POST', `/api/institutes/${encodeURIComponent(id)}/batches/${encodeURIComponent(bid)}/invites`, { students: people.slice(i, i + 25) });
         if (!res.ok) { K.busy(btn, false); status.textContent = K.errMsg(res); return; }
         sent += res.data.sent.length; skipped.push(...res.data.skipped);
+        later += res.data.sent.filter((x) => x.status === 'deferred').length;
       }
       K.busy(btn, false);
       text.value = ''; file.value = '';
       await invitations(data);
       // the section is drawn again: say what happened where it stays
-      K.mount($('#ib-inv'), K.alert(skipped.length ? 'info' : 'ok', `Invited ${sent}.` + (skipped.length ? ` Skipped ${skipped.length}: ${skipped.slice(0, 5).map((x) => `${x.email} (${x.why})`).join('; ')}${skipped.length > 5 ? '…' : ''}` : '')),
+      // TypeCraft's email allowance for the day used up: those go out later (src/mail.js)
+      const wait = later ? ` ${later} of the emails go out later today or tomorrow: TypeCraft's emails for today are used up. To be quicker, share the batch's link.` : '';
+      K.mount($('#ib-inv'), K.alert(skipped.length || later ? 'info' : 'ok', `Invited ${sent}.` + wait + (skipped.length ? ` Skipped ${skipped.length}: ${skipped.slice(0, 5).map((x) => `${x.email} (${x.why})`).join('; ')}${skipped.length > 5 ? '…' : ''}` : '')),
         ...Array.from($('#ib-inv').childNodes));
     });
     const rows = list.data.invites;
@@ -411,7 +414,7 @@
       rows.length ? K.table([
         { label: 'Invited', value: (r) => [h('strong', { text: r.name || r.email }), r.name ? h('div', { class: 'muted', text: r.email }) : null] },
         { label: 'On', value: (r) => K.date(r.invitedAt) },
-        { label: '', value: (r) => (r.joined ? K.badge('active', 'Joined') : r.emailStatus === 'sent' ? K.badge('created', 'Email sent') : K.badge('pending', 'Email not sent')) },
+        { label: '', value: (r) => (r.joined ? K.badge('active', 'Joined') : r.emailStatus === 'sent' ? K.badge('created', 'Email sent') : r.emailStatus === 'deferred' ? K.badge('pending', 'Email goes out later') : K.badge('pending', 'Email not sent')) },
       ], rows, { caption: 'Students invited by email' }) : null));
   }
 

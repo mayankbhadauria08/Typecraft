@@ -10,17 +10,24 @@
 // The console's institute pages (TypeCraft staff) live in src/console/. Every check here is made on
 // the server: src/institute-access.js.
 import { HttpError, json, readJson, fieldError, nowIso, clientIp } from './http.js';
-import { requireSession, hitLimit, tooMany } from './session.js';
+import { requireSession, hitLimit, isLimited, tooMany } from './session.js';
 import { newId, isId, cleanJoinCode, showJoinCode, ready, instituteOpen, requireStaff, requireBatch, visibleBatchSql } from './institute-access.js';
 
-/** Join attempts: per account and per network, counted whether or not the code is right. */
-const JOIN_LIMIT = { user: 20, ip: 60, seconds: 3600 };
+/** Join attempts, an hour: per account (right or wrong), and per network address (docs/LIMITS.md): a class joining
+ *  together is many right codes from one address, so only wrong codes count against the tight cap. */
+const JOIN_LIMIT = { user: 20, ip: 400, ipWrong: 30, seconds: 3600 };
 const BAD_CODE = 'No batch uses this code. Check it with your institute: it has eight letters and numbers, like ABCD-EFGH.';
 
 async function limitJoin(env, request, userId) {
+  const ip = clientIp(request);
   const okUser = await hitLimit(env, `join:${userId}`, JOIN_LIMIT.user, JOIN_LIMIT.seconds);
-  const okIp = await hitLimit(env, `join-ip:${clientIp(request)}`, JOIN_LIMIT.ip, JOIN_LIMIT.seconds);
-  if (!okUser || !okIp) throw tooMany(60);
+  const okIp = await hitLimit(env, `join-ip:${ip}`, JOIN_LIMIT.ip, JOIN_LIMIT.seconds);
+  if (!okUser || !okIp || await isLimited(env, `join-ip-wrong:${ip}`, JOIN_LIMIT.ipWrong, JOIN_LIMIT.seconds)) throw tooMany(60);
+}
+/** A wrong code: counted against the network's tight cap, then refused. */
+async function wrongCode(env, request, error) {
+  await hitLimit(env, `join-ip-wrong:${clientIp(request)}`, JOIN_LIMIT.ipWrong, JOIN_LIMIT.seconds);
+  return error;
 }
 
 /** The batch a code opens, with its institute and plan; null when no open batch uses it. */
@@ -54,10 +61,10 @@ export async function getJoin(request, env) {
   const { user } = await requireSession(env, request);
   await limitJoin(env, request, user.id);
   const code = cleanJoinCode(new URL(request.url).searchParams.get('code'));
-  if (!code) throw new HttpError(404, 'bad_code', BAD_CODE);
+  if (!code) throw await wrongCode(env, request, new HttpError(404, 'bad_code', BAD_CODE));
   return ready(async () => {
     const b = await batchByCode(env, code);
-    if (!b) throw new HttpError(404, 'bad_code', BAD_CODE);
+    if (!b) throw await wrongCode(env, request, new HttpError(404, 'bad_code', BAD_CODE));
     const now = nowIso();
     const mine = await myActiveSeat(env, b.institute_id, user.id);
     const why = refusal(b, now, mine);
@@ -76,12 +83,12 @@ export async function postJoin(request, env) {
   const body = await readJson(request);
   await limitJoin(env, request, user.id);
   const code = cleanJoinCode(body.code);
-  if (!code) throw fieldError({ code: BAD_CODE });
+  if (!code) throw await wrongCode(env, request, fieldError({ code: BAD_CODE }));
   if (body.adult !== true) throw fieldError({ adult: 'Please confirm that you are 18 or older. Institute seats are for adult learners for now.' });
   return ready(async () => {
     const DB = env.DB;
     const b = await batchByCode(env, code);
-    if (!b) throw fieldError({ code: BAD_CODE });
+    if (!b) throw await wrongCode(env, request, fieldError({ code: BAD_CODE }));
     const now = nowIso();
     const mine = await myActiveSeat(env, b.institute_id, user.id);
     const why = refusal(b, now, mine);

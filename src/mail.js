@@ -48,6 +48,31 @@ const PER_RECIPIENT_DEFAULT = 20;
 const GLOBAL_LIMIT = 300;      // emails per 10 minutes, all templates
 const GLOBAL_WINDOW = 600;
 
+/* ---------- the daily allowance (docs/LIMITS.md) ----------
+   Resend's free plan sends 100 emails a day for everything. One class signing up (a welcome and a
+   confirmation each) or a batch invited by email would use it all, and then a sign-in code for the
+   admin console wouldn't arrive. So while RESEND_PLAN isn't 'paid', the last 25 of the day are kept
+   for ESSENTIAL emails; any other email waits (status failed, last_error 'daily_allowance', not counted as
+   a try) and the 10-minute job sends it when the day's count drops. Emails holding a code or link
+   (SENSITIVE) aren't kept: the person asks for a new one. */
+export const ALLOWANCE = { perDay: 100, reserve: 25 };
+export const ESSENTIAL = new Set(['otp_login', 'admin_otp', 'password_reset', 'verify_email', 'password_changed', 'email_changed',
+  'security_alert', 'system_alert', 'payment_success', 'payment_failed', 'invoice', 'refund_processed', 'institute_payment', 'support_reply']);
+const DAY_MS = 24 * 60 * MIN, WAIT_MS = 60 * MIN, GIVE_UP_MS = 3 * DAY_MS;
+const freePlan = (env) => !!env.RESEND_API_KEY && String(env.RESEND_PLAN || '').toLowerCase() !== 'paid';
+/** Emails handed to Resend in the last 24 hours (and any being handed over now). */
+export async function sentLastDay(env) {
+  const since = new Date(Date.now() - DAY_MS).toISOString(), from = new Date(Date.now() - GIVE_UP_MS - DAY_MS).toISOString();
+  const r = await env.DB.prepare(`SELECT COUNT(*) AS n FROM email_logs WHERE created_at >= ?2
+                                   AND ((sent_at IS NOT NULL AND sent_at >= ?1) OR (status = 'queued' AND attempts > 0))`).bind(since, from).first();
+  return r ? r.n : 0;
+}
+/** Must this email wait for tomorrow's allowance? */
+async function mustWait(env, template, essential) {
+  if (!freePlan(env) || (essential === undefined ? ESSENTIAL.has(template) : essential)) return false;
+  return (await sentLastDay(env)) >= ALLOWANCE.perDay - ALLOWANCE.reserve;
+}
+
 /* ---------- configuration ---------- */
 export function siteUrl(env) {
   return String(env.SITE_URL || DEFAULT_SITE).replace(/\/+$/, '');
@@ -179,7 +204,7 @@ async function attempt(env, row, rendered, replyTo, unsubscribe, { manual = fals
  * Queue and send one templated email. Never throws; returns { id, status }
  * (status: 'sent' | 'failed' | 'cancelled'). See the contract §4.
  */
-export async function sendTemplate(env, ctx, { to, userId = null, template, data = {}, category, replyTo = null } = {}) {
+export async function sendTemplate(env, ctx, { to, userId = null, template, data = {}, category, replyTo = null, essential } = {}) {
   let id = null;
   try {
     const email = cleanEmail(to);
@@ -209,6 +234,12 @@ export async function sendTemplate(env, ctx, { to, userId = null, template, data
         next_attempt_at: SENSITIVE.has(template) ? null : new Date(Date.now() + RETRY_DELAYS_MS[0]).toISOString(),
       });
       return { id, status: 'failed' };
+    }
+    // the day's allowance: an email that can wait does (status 'deferred' to the caller)
+    if (await mustWait(env, template, essential)) {
+      await setRow(env, id, { status: 'failed', last_error: 'daily_allowance',
+        next_attempt_at: SENSITIVE.has(template) ? null : new Date(Date.now() + WAIT_MS).toISOString() });
+      return { id, status: 'deferred' };
     }
     const row = { id, to_email: email.value, template, status: 'queued', attempts: 0 };
     const status = await attempt(env, row, rendered, replyTo, unsubscribe);
@@ -273,11 +304,20 @@ export async function processQueue(env, { cap = RETRY_BATCH + ANNOUNCE_BATCH, on
   const rows = (await env.DB.prepare(
     `SELECT * FROM email_logs WHERE ${where} ORDER BY created_at LIMIT ${Math.max(1, Math.min(500, cap | 0))}`
   ).bind(...(onlyAnnouncements ? [] : [now, stale])).all()).results;
-  const counts = { sent: 0, failed: 0, skipped: 0, limited: 0 };
+  const counts = { sent: 0, failed: 0, skipped: 0, limited: 0, waiting: 0 };
+  let used = freePlan(env) && rows.length ? await sentLastDay(env) : 0;
   for (const row of rows) {
     if (!env.RESEND_API_KEY) break;
+    // still over the day's allowance: it waits another hour, without counting as a try (given up after 3 days)
+    if (freePlan(env) && !ESSENTIAL.has(row.template) && used >= ALLOWANCE.perDay - ALLOWANCE.reserve) {
+      const old = Date.parse(row.created_at) < Date.now() - GIVE_UP_MS;
+      await setRow(env, row.id, { status: 'failed', last_error: 'daily_allowance', next_attempt_at: old ? null : new Date(Date.now() + WAIT_MS).toISOString() });
+      counts.waiting++;
+      continue;
+    }
     if (!(await hitLimit(env, 'mail:global', GLOBAL_LIMIT, GLOBAL_WINDOW))) { counts.limited++; break; }
     const r = await resendRow(env, row);
+    if (r === 'sent') used++;
     counts[r] = (counts[r] || 0) + 1;
   }
   return counts;
