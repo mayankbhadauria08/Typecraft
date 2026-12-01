@@ -6,13 +6,21 @@
 //
 // Stored: { locks: [{ scope: 'level' | 'lesson', target: 3 | 'l40', effect: 'closed' | 'open',
 //                     reason, by: userId, at: iso }],
-//           progress: { '2': 'open' | 'bosses' | 'all', ... }, placement: true | false }
+//           progress: { '2': 'open' | 'bosses' | 'all', ... }, placement: true | false,
+//           exams: { 'ssc-typing': { state: 'plans' | 'closed', reason, by, at }, ... } }
 // Browsers only ever see projection(): no reasons and no staff ids.
+//
+// Exam practice (docs/EXAM-MODES.md §12): each test is open to everyone (the default: no entry), follows the plans
+// (Free gets the sample passages, a plan with 'exams.full' every passage) or is closed. A batch's scheduled test is
+// always open to its students.
 import '../shared/course-meta.js';
 import '../shared/lesson-access.js';
+import '../shared/exam-rules.js';
 import { json } from './http.js';
 
 const A = globalThis.TC_ACCESS;
+const X = globalThis.TC_EXAMS;
+export const EXAM_STATES = ['open', 'plans', 'closed'];
 export const RULES_KEY = 'learning_rules';
 export const MAX_LOCKS = 200;
 
@@ -34,8 +42,20 @@ export function cleanStored(v) {
     if (locks.length >= MAX_LOCKS) break;
   }
   const clean = A.cleanRules({ progress: v.progress, placement: v.placement });
-  return { locks, progress: clean.progress, placement: clean.placement };
+  // exam practice: only tests that exist, only the two states that differ from the default
+  const exams = {};
+  const sent = v.exams && typeof v.exams === 'object' ? v.exams : {};
+  for (const mode of X.ORDER) {
+    const e = sent[mode];
+    if (!e || (e.state !== 'plans' && e.state !== 'closed')) continue;
+    exams[mode] = { state: e.state, reason: typeof e.reason === 'string' ? e.reason.slice(0, 300) : '',
+      by: typeof e.by === 'string' ? e.by : null, at: typeof e.at === 'string' ? e.at : null };
+  }
+  return { locks, progress: clean.progress, placement: clean.placement, exams };
 }
+
+/** Whether an exam practice test is 'open' to everyone (the default), follows the 'plans', or is 'closed'. Drills are always open. */
+export const examStateOf = (stored, mode) => (stored && stored.exams && stored.exams[mode] ? stored.exams[mode].state : 'open');
 
 /** What browsers see: { closed: { levels, lessons }, open: { levels, lessons }, progress, placement }. */
 export function projection(stored) {

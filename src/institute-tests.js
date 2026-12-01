@@ -300,6 +300,23 @@ export async function countResult(env, userId, testId, result) {
   return now && now.result_id === result.id ? { ...out, counted: true } : { ...out, counted: false, why: now && now.result_id ? 'already' : 'late' };
 }
 
+/**
+ * For exam access (src/exams.js): the learner's own scheduled test with this id, if they started it and their
+ * result for it isn't in yet, so a result for it is always taken. → { mode, passageId } or null
+ */
+export async function openBatchTestFor(env, userId, testId) {
+  if (!isId(testId, 'btst')) return null;
+  try {
+    const t = await studentTest(env, userId, testId);
+    if (t.cancelled_at) return null;
+    const a = await env.DB.prepare('SELECT result_id, last_started_at FROM batch_test_attempts WHERE test_id = ?1 AND user_id = ?2').bind(t.id, userId).first();
+    return a && a.last_started_at && !a.result_id ? { mode: t.mode, passageId: t.passage_id } : null;
+  } catch (err) {
+    if (err instanceof HttpError || /no such table/i.test(String(err && err.message))) return null;
+    throw err;
+  }
+}
+
 /** For GET /api/me/batches: this batch's tests from the last week on, with where the learner is. */
 export async function testsForStudent(env, batchId, userId) {
   const now = nowIso();

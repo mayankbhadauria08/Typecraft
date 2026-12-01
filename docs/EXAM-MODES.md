@@ -17,6 +17,7 @@ code on every certificate that anyone can check on a public page.
 | 7 | The passage bank: 30 passages a test, private to the Worker, served by the API (§9) | built (exam course step 3a) |
 | 8 | Passages kept in the database: TypeCraft's own from the console, an institute's own for its tests (§10, migration 0019) | built (exam course step 3b) |
 | 9 | Each exam's screen (trial round, restart, printed passage) and nine more tests: twelve in all, each with its exam page (§11) | built (exam course step 4) |
+| 10 | Exam access: a free sample and the full set on the plans, switched per test in Unlock conditions (§12, migration 0020) | built, switched off (exam course step 4b) |
 
 ## 1. Decisions
 
@@ -305,3 +306,39 @@ Where a notice was silent the test says what it does instead (`MODES[mode].note`
 - **Cached scripts**: every page script now carries `?v=` `ASSET_VERSION` (14), so the app's service worker, which
   serves files from its cache first, can't keep an old `shared/exam-rules.js` that disagrees with the Worker.
 - No migration. Tests: `tests/exams.test.mjs`, `tests/exam-pages.test.mjs`.
+
+## 12. Exam access: a free sample, the full set on the plans (exam course step 4b)
+
+Shipped **switched off**: every test stays open to everyone, as before, until the owner changes it in the admin
+console. Switch it on once payments are live, or Free learners would meet a lock with no way to buy.
+
+- **Each test's access** is set in **Unlock conditions → Exam practice** (`unlock.manage`; a reason is asked for and
+  kept in the Activity log as `unlock.exams`): *Open to everyone* (the default), *Follows the plans* or *Closed*.
+  Stored in `platform_settings.learning_rules` as `exams: { mode: { state, reason, by, at } }` (no migration for
+  this part; `src/learning-rules.js` keeps it through lesson and progress changes). A test can follow the plans only
+  while a paid plan on sale includes Full exam practice.
+- **Open to everyone**: every passage, signed in or not; up to 20 saved results a day (as before).
+- **Follows the plans**: Free (and signed-out visitors) get the sample passages, two a test (the first two
+  built-in ones, and any extra ticked "Free sample" on the Exam passages page), and the Free plan's saved results
+  a day (`limits.examSaves`, 5). A plan with the feature **Full exam practice** (`exams.full`) gets every passage
+  and its own limit (none on the paid plans). The marking, the working, the mistakes list, the category pass lines
+  and the drills stay free.
+- **Closed**: nobody can take it; the card says it isn't available.
+- **Always open**: a batch's scheduled test, for its students (the start sends the passage, and the result is taken
+  without a daily limit while their result for it isn't in yet); the drills; old results and certificates.
+- **The server decides.** `GET /api/exams/passages` sends a passage the learner may not type as its title and
+  counts only (`locked: true`); `POST /api/exams/results` answers 402 `plan_required` (feature `exams.full`) for one,
+  403 `exam_closed` for a closed test, and 429 `daily_limit` at the plan's limit. `GET /api/exams/access` gives the
+  page each test's access, and for tests that follow the plans how many passages are free and whether the
+  learner's plan has the full set. The page marks the cards ("2 of 30 passages free · Full set: see plans"), keeps
+  to the passages it may use, and says when a result was the free sample.
+- **Plans**: migration **0020** adds the feature row, puts it on every paid package, and sets `limits.examSaves`
+  (5 on Free, none on the paid plans). Packages has the field *Saved exam results a day*. Full exam practice
+  follows the package as it is now, like lessons (`src/entitlements.js`): a plan bought before it existed gets it
+  once its package includes it; an institute seat follows its package too.
+- **System health** knows 0020 by its plan feature row (`src/console/migration-list.js` takes a check for updates
+  that only add rows).
+- **Going live**: take a restore bookmark, apply `migrations/0020_exam_access.sql` by hand (never
+  `wrangler d1 migrations apply`). Nothing is locked by it. Then, when payments are live, set tests to *Follows the
+  plans* in Unlock conditions. The pricing page lists Full exam practice on the paid plans from 0020 on.
+- Tests: `tests/exam-access.test.mjs`.

@@ -888,3 +888,11 @@ progress.meter::-moz-progress-bar { background: var(--accent); border-radius: 99
 .passage-version{border-top:1px solid var(--line);padding:10px 0}
 .passage-version summary{cursor:pointer;font-weight:500}
 .passage-text{margin:8px 0 0;text-indent:2em;line-height:1.6;max-width:72ch}
+
+/* Unlock conditions: exam practice, who can take each test */
+.exam-state {
+  height: 34px; padding: 0 8px;
+  border: 1px solid var(--field-line); border-radius: 7px;
+  background: var(--surface); color: var(--ink); font: 400 14px/1 var(--font);
+}
+.exam-all { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 12px 0; }

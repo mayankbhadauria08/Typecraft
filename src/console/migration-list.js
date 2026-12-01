@@ -1,9 +1,10 @@
 // Every database update (migrations/*.sql) and what it creates, so System health can say which ones have been applied
-// to this database (docs/ADMIN-PHASE-5.md §4). An update counts as applied when all its tables and indexes exist.
+// to this database (docs/ADMIN-PHASE-5.md §4). An update counts as applied when all its tables and indexes exist, and,
+// for an update that only adds rows, when its check finds them.
 // tests/console-system.test.mjs reads the migrations folder and fails when this list is out of date: a new
 // migration is added here with its title.
 //
-// [file name without .sql, what it is for, tables, indexes]
+// [file name without .sql, what it is for, tables, indexes, check?: { what, sql (returns a row once applied) }]
 export const MIGRATIONS = [
   ['0001_accounts', 'Accounts and sign-in', ['users', 'sessions', 'password_reset_tokens', 'email_tokens', 'user_learning_progress', 'user_activity', 'user_state', 'rate_limits'], ['users_email_unique', 'sessions_user', 'sessions_expires', 'password_reset_tokens_user', 'email_tokens_user', 'user_learning_progress_recent', 'user_activity_recent']],
   ['0002_next', 'Learning events, totals and rewards', ['events', 'lesson_scores', 'user_position', 'stats_batches', 'key_stats', 'bigram_stats', 'error_classes', 'daily_totals', 'user_totals', 'pipeline_guard', 'xp_ledger', 'daily_quests', 'badges', 'certificates', 'placement', 'user_settings', 'workshop_unlocks', 'game_bests', 'ghost_replays', 'daily_results', 'feedback', 'guest_imports', 'event_rejects', 'rebuild_runs', 'rebuild_diffs'], ['events_user_order', 'events_user_lesson', 'events_server_at', 'feedback_at', 'event_rejects_day', 'rebuild_diffs_user', 'rebuild_diffs_run']],
@@ -24,4 +25,6 @@ export const MIGRATIONS = [
   ['0017_job_runs', 'Admin console: job record', ['job_runs'], ['job_runs_recent']],
   ['0018_exam_marks', "Exam practice: each exam's own marking", ['exam_result_marks'], []],
   ['0019_exam_passages', 'Exam practice: passages kept in the database', ['exam_passages'], ['exam_passages_mode', 'exam_passages_owner']],
+  ['0020_exam_access', 'Exam practice: full exam practice on the plans', [], [],
+    { what: "the plan feature 'exams.full'", sql: "SELECT 1 FROM package_features WHERE key = 'exams.full'" }],
 ];

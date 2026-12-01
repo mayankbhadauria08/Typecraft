@@ -156,8 +156,9 @@ ${field('description', 'Description', '<textarea id="f-description" name="descri
 <div class="form-grid" data-field="limits">
 ${field('dailyTests', 'Saved typing tests a day', input('dailyTests', { mode: 'numeric', max: 5 }))}
 ${field('historyDays', 'Days of history shown', input('historyDays', { mode: 'numeric', max: 4 }))}
+${field('examSaves', 'Saved exam results a day', input('examSaves', { mode: 'numeric', max: 4 }), 'Only for an exam practice test that follows the plans (Unlock conditions). Open tests keep 20 a day.')}
 </div>
-<div class="tick-row">${tick('noTestLimit', 'No daily limit on tests')}${tick('allHistory', 'All history')}</div>
+<div class="tick-row">${tick('noTestLimit', 'No daily limit on tests')}${tick('allHistory', 'All history')}${tick('noExamLimit', 'No daily limit on exam results')}</div>
 <p class="err" id="f-limits-err" hidden></p>
 </section>
 
@@ -185,7 +186,7 @@ const COURSE_SCRIPTS = ['/shared/course-meta.js', '/shared/lesson-access.js'];
 function unlockBody(me) {
   const canEdit = me.permissions.includes('unlock.manage');
   return `<div class="page-head"><h1>Unlock conditions</h1>
-<p class="page-sub">Which lessons learners can open: what each plan includes, lessons and levels closed or open for everyone, and when each level opens.</p></div>
+<p class="page-sub">Which lessons learners can open: what each plan includes, lessons and levels closed or open for everyone, and when each level opens. And who can take each exam practice test.</p></div>
 <div id="unlockNote"></div>
 <div id="unlockPage" aria-busy="true">
 ${section('plans', 'What each plan includes', lines(4), '<span class="panel-meta">Change it on the plan in Packages</span>')}
@@ -195,6 +196,12 @@ ${section('everyone', 'Closed or open for everyone', lines(4), '<span class="pan
 ${canEdit ? `<div class="field" data-field="reason"><label for="f-progressReason">Reason</label><textarea id="f-progressReason" name="reason" rows="2" maxlength="300"></textarea>
 <p class="hint">Kept in the activity log. Learners do not see it.</p><p class="err" id="f-reason-err" hidden></p></div>
 <div class="form-actions"><button type="submit" class="btn btn-primary" id="progressSave">Save progress rules</button></div>` : ''}
+</form></section>
+<section class="block" aria-labelledby="examsTitle"><div class="block-head"><h2 id="examsTitle">Exam practice</h2><span class="panel-meta">Who can take each test</span></div>
+<form id="examsForm" novalidate${canEdit ? '' : ' data-readonly'}><div id="examsBody">${lines(4)}</div>
+${canEdit ? `<div class="field" data-field="examsReason"><label for="f-examsReason">Reason</label><textarea id="f-examsReason" name="reason" rows="2" maxlength="300"></textarea>
+<p class="hint">Kept in the activity log. Learners do not see it.</p><p class="err" id="f-examsReason-err" hidden></p></div>
+<div class="form-actions"><button type="submit" class="btn btn-primary" id="examsSave">Save exam practice rules</button></div>` : ''}
 </form></section>
 <section class="block" aria-labelledby="orderTitle"><div class="block-head"><h2 id="orderTitle">Which rule wins</h2></div>
 <ol class="rule-order">

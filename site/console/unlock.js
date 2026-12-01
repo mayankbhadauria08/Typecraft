@@ -2,6 +2,8 @@
    GET  /api/console/unlock          → { levels, plans, rules, progress, placement, updatedAt, exceptions, can }
    POST /api/console/unlock/rules    { scope, target, effect: 'closed' | 'open' | 'plans', reason, updatedAt } → the same, plus done
    PUT  /api/console/unlock/progress { progress, placement, reason, updatedAt } → the same, plus done
+   PUT  /api/console/unlock/exams    { exams: { mode: 'open' | 'plans' | 'closed' }, reason, updatedAt } → the same, plus done
+        (data.exams: [{ id, name, short, group, state, passages, samples, reason, by, at }], data.fullPlans: [{ id, name, active, free }])
    Every write sends the updatedAt the page was drawn from: 409 rules_changed means someone else saved first. */
 (function () {
   'use strict';
@@ -167,12 +169,68 @@
     });
   });
 
+  /* ---------- exam practice: who can take each test (docs/EXAM-MODES.md §12) ---------- */
+  var EXAM = {
+    open: { label: 'Open to everyone', kind: 'ok', hint: 'Every passage, for everyone, signed in or not. Up to 20 saved results a day.' },
+    plans: { label: 'Follows the plans', kind: '', hint: 'Free: the sample passages and its daily limit. Plans with Full exam practice: every passage.' },
+    closed: { label: 'Closed', kind: 'bad', hint: 'Nobody can take it, except a batch\'s scheduled test.' }
+  };
+  function exams() {
+    var can = data.can.manage;
+    var full = data.fullPlans.filter(function (p) { return p.active && !p.free; });
+    var rows = data.exams.map(function (e) {
+      var id = 'f-exam-' + e.id;
+      var control = can ? el('select', { id: id, name: e.id, class: 'exam-state', 'aria-label': e.name }, ['open', 'plans', 'closed'].map(function (st) {
+        return el('option', { value: st, text: EXAM[st].label, selected: e.state === st });
+      })) : AC.badge(EXAM[e.state].label, EXAM[e.state].kind);
+      return el('tr', null, [
+        el('td', null, [el('span', { class: 'cell-main', text: e.name }), el('div', { class: 'cell-sub', text: e.passages + ' built-in passages, ' + e.samples + ' of them the free sample' })]),
+        el('td', { class: 'col-fit' }, control),
+        el('td', { class: 'col-wide cell-wrap' }, e.by ? [el('span', { class: 'cell-main', text: e.reason || '–' }), el('div', { class: 'cell-sub', text: e.by + (e.at ? ', ' + AC.fmt.dateTime(e.at) : '') })] : el('span', { class: 'none', text: e.state === 'open' ? 'The default' : '–' }))
+      ]);
+    });
+    var parts = [
+      el('p', { class: 'hint', text: 'A test open to everyone is free in full. A test that follows the plans gives Free learners the sample passages and the Free plan\'s saved results a day; plans with Full exam practice get every passage. A closed test can\'t be taken. A batch\'s scheduled test is always open to its students, and the drills always open to everyone.' }),
+      AC.table([['Test'], ['Who can take it', 'col-fit'], ['Reason', 'col-wide']], rows),
+      el('p', { class: 'hint' }, full.length ? ['Plans on sale with Full exam practice: ' + full.map(function (p) { return p.name; }).join(', ') + '. Change it on the plan in ', el('a', { href: AC.base + '/packages', text: 'Packages' }), '.']
+        : ['No plan on sale includes Full exam practice yet, so no test can follow the plans. Tick it on a plan in ', el('a', { href: AC.base + '/packages', text: 'Packages' }), ' first.'])
+    ];
+    if (can) parts.splice(1, 0, el('div', { class: 'form-actions exam-all' }, [el('span', { class: 'hint', text: 'Set every test to: ' })].concat(['open', 'plans', 'closed'].map(function (st) {
+      return el('button', { type: 'button', class: 'btn btn-quiet btn-sm', text: EXAM[st].label, on: { click: function () {
+        data.exams.forEach(function (e) { byId('f-exam-' + e.id).value = st; });
+      } } });
+    }))));
+    AC.fill('examsBody', parts);
+  }
+  var examsForm = byId('examsForm');
+  if (!examsForm.hasAttribute('data-readonly')) examsForm.addEventListener('submit', function (e) {
+    e.preventDefault();
+    var reasonBox = byId('f-examsReason'), err = byId('f-examsReason-err');
+    err.hidden = true; reasonBox.removeAttribute('aria-invalid');
+    var reason = reasonBox.value.trim();
+    if (!reason) { err.textContent = 'Give a reason.'; err.hidden = false; reasonBox.setAttribute('aria-invalid', 'true'); reasonBox.focus(); return; }
+    var body = { exams: {}, reason: reason, updatedAt: data.updatedAt };
+    data.exams.forEach(function (x) { body.exams[x.id] = byId('f-exam-' + x.id).value; });
+    var button = byId('examsSave');
+    AC.busy(button, true);
+    AC.api('PUT', '/api/console/unlock/exams', body).then(function (res) {
+      AC.busy(button, false); reasonBox.value = '';
+      render(res); AC.toast(res.unchanged ? 'Nothing had changed.' : res.done);
+    }, function (e2) {
+      AC.busy(button, false);
+      if (e2.code === 'cancelled') return;
+      if (e2.code === 'rules_changed') load();
+      if (e2.fields && e2.fields.reason) { err.textContent = e2.fields.reason; err.hidden = false; reasonBox.focus(); return; }
+      AC.toast(e2.message || 'The rules could not be saved.', 'bad');
+    });
+  });
+
   function render(d) {
     data = d;
     byId('unlockPage').removeAttribute('aria-busy');
     AC.clear(byId('unlockNote'));
     if (!d.can.manage) byId('unlockNote').appendChild(AC.notice('You can see these rules. Changing them needs the "Change unlock conditions" permission.'));
-    plans(); everyone(); progress();
+    plans(); everyone(); progress(); exams();
   }
   load();
 })();

@@ -8,7 +8,9 @@
    GET  /api/exams/results → { results: [...], best, limit }
    ?batchTest=<id>: a batch's scheduled test (docs/INSTITUTES.md §16). GET /api/me/batch-tests/:id → { test, batch, institute, mine };
    POST /api/me/batch-tests/:id/start, then the result is saved with batchTestId → { batchTest: { counted, why } }.
-   POST /api/exams/results/:id/certificate → { code, shared } */
+   POST /api/exams/results/:id/certificate → { code, shared }
+   Exam access (docs/EXAM-MODES.md §12): GET /api/exams/access → { exams: { mode: 'open' | 'plans' | 'closed' }, signedIn, full, saves };
+   a passage the learner's plan doesn't include comes with locked: true and no text. */
 (function () {
   'use strict';
   const K = window.TCK, X = window.TC_EXAMS, h = K.h, $ = (id) => document.getElementById(id);
@@ -35,7 +37,8 @@
   const clock = (s) => { s = Math.max(0, Math.ceil(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
 
   /* ---------- the passages: from the server, one test's at a time ---------- */
-  const loaded = {}, pending = {};
+  // only the passages this learner may type are kept; `locked` counts the rest of the full set (§12)
+  const loaded = {}, pending = {}, locked = {};
   X.usePassages((mode) => loaded[mode] || []);
   function setOf(mode) {
     if (loaded[mode]) return Promise.resolve(loaded[mode]);
@@ -43,7 +46,8 @@
       pending[mode] = K.api('GET', '/api/exams/passages?mode=' + encodeURIComponent(mode)).then((res) => {
         delete pending[mode];
         if (!res.ok) throw res;
-        loaded[mode] = res.data.passages;
+        loaded[mode] = res.data.passages.filter((p) => !p.locked);
+        locked[mode] = res.data.passages.length - loaded[mode].length;
         return loaded[mode];
       });
     }
@@ -57,7 +61,29 @@
       return K.toast(K.errMsg(res, "We couldn't load the passages. Please try again."), 'bad');
     }
     if (btn) K.busy(btn, false);
+    if (!loaded[mode].length) return K.toast("This test isn't available right now.", 'bad');
     begin(mode, passageId, opts);
+  }
+
+  /* ---------- who can take what (§12): every test is open to everyone unless the console says otherwise ---------- */
+  let access = null;
+  const fmtN = (n) => K.num(n, 0);
+  async function markCards() {
+    const res = await K.api('GET', '/api/exams/access');
+    if (!res.ok) return;
+    access = res.data;
+    for (const [mode, state] of Object.entries(access.exams)) {
+      const start = choose.querySelector(`[data-start="${mode}"]`), card = start && start.closest('.ex-card');
+      if (!card || state === 'open') continue;
+      const count = card.querySelector('.ex-count'), n = access.counts && access.counts[mode];
+      if (state === 'closed') {
+        card.querySelectorAll('[data-start]').forEach((b) => { b.disabled = true; });
+        K.mount(count, h('span', { text: 'Not available right now' }));
+      } else if (!access.full && n) {
+        K.mount(count, h('span', { text: `${fmtN(n.samples)} of ${fmtN(n.total)} passages free · ` }),
+          h('a', { href: access.signedIn ? '/pricing' : '/login?next=%2Fexam-practice', text: access.signedIn ? 'Full set: see plans' : 'Sign in' }));
+      }
+    }
   }
   // fetch as soon as a test or drill is pointed at or focused, so Start is usually instant
   const warm = (e) => { const b = e.target.closest && e.target.closest('[data-start]'); if (b) setOf(b.getAttribute('data-start')).catch(() => {}); };
@@ -317,7 +343,11 @@
     // a passage kept in the database is marked against the version that was typed
     const res = await K.api('POST', '/api/exams/results', { id: newId(), mode: r.mode, passageId: r.passageId, ...(version ? { passageVersion: version } : {}),
       typed, seconds: r.seconds, path: r.path, today: K.today(), category, ...(forBatch ? { batchTestId } : {}) });
-    if (!res.ok) return K.mount($('exSave'), K.alert(res.status === 429 || res.status === 503 ? 'info' : 'bad', K.errMsg(res, "We couldn't save this result.")));
+    if (!res.ok) {
+      const plans = res.status === 402 || (res.status === 429 && access && access.exams[r.mode] === 'plans');
+      return K.mount($('exSave'), K.alert(res.status === 429 || res.status === 503 || res.status === 402 || res.status === 403 ? 'info' : 'bad', K.errMsg(res, "We couldn't save this result."),
+        plans ? [' ', h('a', { href: '/pricing', text: 'See plans' })] : null));
+    }
     const saved = res.data.result;
     verdictBox(res.data.verdict);
     const ignored = res.data.categoryIgnored ? ' Pass lines by category are not switched on yet, so this result was marked at the unreserved limit.' : '';
@@ -325,7 +355,9 @@
     if (bt) {
       K.mount($('exSave'), K.alert(bt.counted ? 'ok' : 'info', (bt.counted ? `This result counts for ${bt.batch ? bt.batch.name : 'your batch'}'s test. Your teacher can see it, marked at the general (unreserved) limit; your category stays private.` : (WHY[bt.why] || 'It is saved as practice.')) + ignored));
       batchTest();
-    } else saveNote('Saved to your exam results. ', h('a', { href: '#exHistory', text: 'See your attempts' }), '.' + ignored);
+    } else saveNote('Saved to your exam results. ', h('a', { href: '#exHistory', text: 'See your attempts' }), '.' + ignored,
+      // practising the free sample of a test that follows the plans
+      locked[r.mode] ? [` You're practising the free sample: ${fmtN(loaded[r.mode].length)} of ${fmtN(loaded[r.mode].length + locked[r.mode])} passages. `, h('a', { href: '/pricing', text: 'The full set comes with a plan' }), '.'] : null);
     if (saved.passed) offerCertificate(saved);
     history();
   }
@@ -440,6 +472,7 @@
   $('exOther').addEventListener('click', backToChoice);
   history();
   batchTest();
+  markCards();
   const want0 = K.qs('test');
   if (want0 && X.isTest(want0)) open(want0);
 })();

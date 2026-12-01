@@ -52,7 +52,7 @@ export const LABELS = {
   'course.passage_add': 'Added an exam passage', 'course.passage_edit': 'Edited an exam passage', 'course.passage_status': 'Changed an exam passage\'s status',
   'institute.passage_add': 'An institute wrote its own exam passage',
   'course.draft': 'Changed a course draft', 'course.publish': 'Published course changes', 'course.discard': 'Threw away course drafts',
-  'course.restore': 'Went back to an earlier course version', 'unlock.rule': 'Changed an unlock condition', 'unlock.progress': 'Changed when levels open',
+  'course.restore': 'Went back to an earlier course version', 'unlock.rule': 'Changed an unlock condition', 'unlock.progress': 'Changed when levels open', 'unlock.exams': 'Changed who can take exam practice tests',
   'campaign.create': 'Created a campaign', 'campaign.update': 'Changed a campaign', 'campaign.delete': 'Deleted a campaign', 'campaign.test': 'Sent a test campaign email',
   'campaign.schedule': 'Scheduled a campaign', 'campaign.unschedule': 'Took a campaign off the schedule', 'campaign.start': 'Started sending a campaign',
   'campaign.cancel': 'Stopped a campaign', 'email.retry': 'Sent a failed email again', 'announcement.send': 'Sent an announcement',

@@ -135,7 +135,7 @@ test('GET /api/packages is public and reads prices from the packages table', asy
   assert.equal(pro.pricePaise, 19900); assert.equal(pro.validityDays, 90); assert.equal(pro.highlight, true);
   assert.ok(pro.features.some((f) => f.key === 'analytics.advanced' && f.label === 'Advanced analytics'));
   // the two lesson features are not in the catalogue: each package says its lessons in words instead
-  assert.equal(r.body.features.length, 11);
+  assert.equal(r.body.features.length, 12, 'with Full exam practice (migration 0020)');
   assert.ok(!r.body.features.some((f) => f.key.startsWith('lessons.')));
   assert.deepEqual(pro.lessons, { text: 'all 78 lessons', Text: 'All 78 lessons', short: 'All lessons', count: 78, all: true });
   assert.deepEqual(pro.features[0], { key: 'lessons', label: 'All 78 lessons' });
@@ -369,7 +369,7 @@ test('entitlements: union of active plans, most generous limits, expiry back to 
     `INSERT INTO user_subscriptions (id, user_id, package_id, status, source, features, limits, starts_at, expires_at, created_at, updated_at)
      SELECT ?1, ?2, id, ?5, 'admin', features, limits, ?3, ?4, ?3, ?3 FROM packages WHERE id = ?6`).bind(id, uid, starts, expires, status, pkg).run();
   let ent = await entitlementsFor(env, uid);
-  assert.equal(ent.plan, 'free'); assert.deepEqual(ent.limits, { lessons: 'first5', dailyTests: 3, historyDays: 7 });
+  assert.equal(ent.plan, 'free'); assert.deepEqual(ent.limits, { lessons: 'first5', dailyTests: 3, historyDays: 7, examSaves: 5 });
   await add(`s1-${uid}`, 'starter', t(-10), t(20));
   await add(`s2-${uid}`, 'pro', t(-1), t(2));
   await add(`s3-${uid}`, 'premium', t(-100), t(-1)); // ended, not yet marked expired by the nightly job
@@ -377,8 +377,8 @@ test('entitlements: union of active plans, most generous limits, expiry back to 
   ent = await entitlementsFor(env, uid);
   assert.equal(ent.plan, 'pro');
   assert.equal(ent.expiresAt, t(20).slice(0, 10) + ent.expiresAt.slice(10)); // the latest expiry (starter)
-  assert.deepEqual(ent.limits, { lessons: 'all', dailyTests: null, historyDays: null });
-  assert.ok(has(ent, 'practice.custom') && has(ent, 'arcade.all') && has(ent, 'lessons.first5'));
+  assert.deepEqual(ent.limits, { lessons: 'all', dailyTests: null, historyDays: null, examSaves: null });
+  assert.ok(has(ent, 'practice.custom') && has(ent, 'arcade.all') && has(ent, 'lessons.first5') && has(ent, 'exams.full'));
   assert.ok(!has(ent, 'insights'));
   assert.equal(ent.subscriptions.length, 2);
   // three days later the Pro period is over: Starter alone

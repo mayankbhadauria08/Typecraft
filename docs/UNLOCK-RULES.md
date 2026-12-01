@@ -73,11 +73,12 @@ open: { levels, lessons }, progress, placement }`, from `GET /api/learning-rules
 | `GET /api/console/unlock` | `unlock.view` | the course, what each plan includes per level, the rules for everyone (with reason, who, when), the progress rules |
 | `POST /api/console/unlock/rules` | `unlock.manage` | `{ scope, target, effect: 'closed' \| 'open' \| 'plans', reason, updatedAt }`; `plans` removes the rule |
 | `PUT /api/console/unlock/progress` | `unlock.manage` | `{ progress, placement, reason, updatedAt }` |
+| `PUT /api/console/unlock/exams` | `unlock.manage` | `{ exams: { mode: 'open' \| 'plans' \| 'closed' }, reason, updatedAt }`: who can take each exam practice test (docs/EXAM-MODES.md §12) |
 
 - `unlock.view`: Admin and Support by default. `unlock.manage`: Super Admin only by default (it can
   give lessons away to everyone), and it asks for the password again (sensitive).
 - A reason (3–300 characters) is required; every change is in the activity log
-  (`unlock.rule`, `unlock.progress`) with before and after.
+  (`unlock.rule`, `unlock.progress`, `unlock.exams`) with before and after.
 - Every write sends the `updatedAt` the page was drawn from. If someone else saved in between, the
   answer is 409 `rules_changed` and the page reloads their change, so nobody overwrites anybody.
 

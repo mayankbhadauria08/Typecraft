@@ -46,10 +46,17 @@ export async function migrationStatus(env) {
   try {
     names = new Set((await env.DB.prepare("SELECT name FROM sqlite_master WHERE type IN ('table', 'index')").all()).results.map((r) => r.name));
   } catch { return null; } // this database does not let us look: say nothing rather than something wrong
-  return MIGRATIONS.map(([file, title, tables, indexes]) => {
+  return Promise.all(MIGRATIONS.map(async ([file, title, tables, indexes, check]) => {
     const missing = [...tables, ...indexes].filter((n) => !names.has(n));
-    return { id: file.slice(0, 4), file: `${file}.sql`, title, applied: missing.length === 0, partly: missing.length > 0 && missing.length < tables.length + indexes.length, missing };
-  });
+    // an update that only adds rows: its check finds them once it has been applied
+    if (check) {
+      let found = false;
+      try { found = !!(await env.DB.prepare(check.sql).first()); } catch { found = false; }
+      if (!found) missing.push(check.what);
+    }
+    const all = tables.length + indexes.length + (check ? 1 : 0);
+    return { id: file.slice(0, 4), file: `${file}.sql`, title, applied: missing.length === 0, partly: missing.length > 0 && missing.length < all, missing };
+  }));
 }
 
 /* ---------- the background jobs ---------- */
