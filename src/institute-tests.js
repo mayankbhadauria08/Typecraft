@@ -14,8 +14,7 @@
 // Rules: a student starts while the window is open and has the test's own time to finish (plus two minutes
 // to submit). The first result submitted in time is the one that counts; the teacher also sees how many
 // times each student opened the passage. Results are marked on the server like every exam practice result.
-import '../shared/exam-passages.js';
-import '../shared/exam-rules.js';
+import './passages/index.js';
 import { HttpError, json, readJson, fieldError, nowIso, clientIp } from './http.js';
 import { requireSession } from './session.js';
 import { audit } from './billing.js';

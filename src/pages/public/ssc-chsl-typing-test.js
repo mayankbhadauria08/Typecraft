@@ -7,6 +7,7 @@
 // reported from the result write-up; SSC's own CHSL 2018 skill test write-up shows the same pattern (a lower
 // limit for unreserved). The practice test is shared/exam-rules.js 'ssc-typing'.
 import { icon } from '../../layout.js';
+import { builtIn } from '../../passages/index.js';
 import { factsTable, faqSection, practiceNote, related } from './exam-seo.js';
 
 export const meta = {
@@ -81,7 +82,7 @@ export default `
         <li>${icon('check')}<span>Marked with full and half mistakes, gross and net speed. It passes you at 1,750 key depressions with mistakes within your category's limit: 7% of the words unreserved, 10% for others (CHSL 2025).</span></li>
         <li>${icon('check')}<span>Two swapped words are one half mistake, and every mistake is listed with the rule it breaks.</span></li>
         <li>${icon('info')}<span>English only for now.</span></li>
-        <li>${icon('info')}<span>On your own computer and keyboard, with passages written by TypeCraft.</span></li>
+        <li>${icon('info')}<span>On your own computer and keyboard, with ${builtIn('ssc-typing').length} passages written by TypeCraft. Most are in paragraphs, begun with the Tab key as in the exam.</span></li>
       </ul>
       <div class="actions" style="margin-top:16px"><a class="btn btn-primary btn-sm" href="/exam-practice?test=ssc-typing">${icon('play')} Start the practice test</a></div>
     </div>

@@ -2,8 +2,7 @@
 // The tests, passages and marking are shared/exam-rules.js; the page script is site/js/exam-practice.js.
 import { icon, esc } from '../../layout.js';
 import { linkCards, EXAM_PAGES, GUIDES } from './exam-seo.js';
-import '../../../shared/exam-passages.js';
-import '../../../shared/exam-rules.js';
+import '../../passages/index.js';
 
 const X = globalThis.TC_EXAMS;
 /** Each test's page with the exam's rules and FAQ (src/pages/public/exam-seo.js). */

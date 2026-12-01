@@ -1,6 +1,7 @@
 /* Exam practice (docs/EXAM-MODES.md): the tests, and how a test is marked. The same file marks a
    test in the browser (to show the result at once) and in the Worker (the result that is saved),
-   so the two always agree. Load shared/exam-passages.js first; then read globalThis.TC_EXAMS.
+   so the two always agree. Read globalThis.TC_EXAMS. The passages are not in this file: the Worker's are
+   src/passages (registered with usePassages()), and the page gets a test's passages from the API.
 
    The browser has time to line the words up the best possible way (align()); a Worker request has
    about 10 ms of CPU on the free plan, so the browser sends its path along with the text, and the
@@ -26,8 +27,6 @@
    at the general (unreserved) limit. The general limit is the strictest, so passedGeneral implies
    passed. What other people see (institutes) is passedGeneral; the category itself is never stored. */
 (function (root) {
-  const P = root.TC_EXAM_PASSAGES;
-  if (!P) throw new Error('exam-rules.js needs exam-passages.js first');
 
   /** Categories of candidate. SSC allows more mistakes for every category but unreserved. */
   const CATEGORIES = [
@@ -93,17 +92,11 @@
   /** Does a category change the pass line of this test? */
   const usesCategory = (mode) => !!(MODES[mode] && MODES[mode].rule.limits && MODES[mode].rule.limits.general !== MODES[mode].rule.limits.others);
 
-  // CPCT-style passages are two passages in a row, long enough for 15 fast minutes
-  const PAIRS = [['c1', 's1', 'd2'], ['c2', 's2', 'd3'], ['c3', 's3', 'd1'], ['c4', 's4', 'd2']];
-  const byId = {};
-  P.ssc.concat(P.dest).forEach((p) => { byId[p.id] = p; });
-  const SETS = {
-    ssc: P.ssc,
-    dest: P.dest,
-    drill: P.drill || [],
-    cpct: PAIRS.map(([id, a, b]) => ({ id, title: byId[a].title + ', then ' + byId[b].title.toLowerCase(), text: byId[a].text + ' ' + byId[b].text })),
-  };
-  function passages(mode) { const m = MODES[mode]; return m ? SETS[m.set] : []; }
+  /* Where passages come from: the Worker registers its built-in passages (src/passages), the page the ones it
+     fetched. A passage is { id, title, text, sample?, trains? }. */
+  let source = null;
+  function usePassages(fn) { source = typeof fn === 'function' ? fn : null; }
+  function passages(mode) { return MODES[mode] && source ? source(mode) || [] : []; }
   function passage(mode, id) { return passages(mode).find((p) => p.id === id) || null; }
 
   const MAX_TYPED = 30000;
@@ -447,15 +440,17 @@
   }
 
   /**
-   * Marks one attempt. typed: the text as typed; seconds: the time used; opts: { path?, optimal?, category? }.
+   * Marks one attempt. passage: the passage ({ id, text }) or its id; typed: the text as typed; seconds: the time
+   * used; opts: { path?, optimal?, category? }.
    * → { ok: true, ..., passed (at the category's limit), passedGeneral, exam: judge(...) } or { ok: false, field, message }
    */
-  function score(mode, passageId, typed, seconds, opts) {
+  function score(mode, passageOrId, typed, seconds, opts) {
     const o = opts || {};
     const M = MODES[mode];
     if (!M) return { ok: false, field: 'mode', message: 'Unknown test.' };
-    const p = passage(mode, passageId);
-    if (!p) return { ok: false, field: 'passageId', message: 'Unknown passage.' };
+    const p = passageOrId && typeof passageOrId === 'object' ? passageOrId : passage(mode, passageOrId);
+    if (!p || typeof p.text !== 'string') return { ok: false, field: 'passageId', message: 'Unknown passage.' };
+    const passageId = p.id;
     if (typeof typed !== 'string' || typed.length > MAX_TYPED || !TYPEABLE.test(typed)) return { ok: false, field: 'typed', message: 'The typed text has characters the test does not use.' };
     const limit = M.minutes * 60;
     if (typeof seconds !== 'number' || !Number.isFinite(seconds) || seconds < 1 || seconds > limit + 5) return { ok: false, field: 'seconds', message: `The time must be from 1 second to ${M.minutes} minutes.` };
@@ -539,6 +534,6 @@
     return { passed: false, text: `${n1(j.speed)} words a minute after mistakes, below the ${R.wpm} needed.` };
   }
 
-  root.TC_EXAMS = { MODES, ORDER, isTest, MISTAKES, paragraphMistakes, RULE_KINDS, CATEGORIES, categoryOf, isCategory, usesCategory, limitOf, passages, passage, words, compare,
+  root.TC_EXAMS = { MODES, ORDER, isTest, usePassages, MISTAKES, paragraphMistakes, RULE_KINDS, CATEGORIES, categoryOf, isCategory, usesCategory, limitOf, passages, passage, words, compare,
     align, alignFast, replay, mark, judge, score, headline, goalText, verdict, MAX_TYPED, BAND };
 })(typeof globalThis !== 'undefined' ? globalThis : window);

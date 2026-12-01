@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { makeEnv, startServer } from './server.mjs';
 import { kit, OWNER } from './console-kit.mjs';
 import { newId, newJoinCode } from '../src/institute-access.js';
-import '../shared/exam-passages.js';
+import '../src/passages/index.js';
 import '../shared/exam-rules.js';
 
 const X = globalThis.TC_EXAMS;

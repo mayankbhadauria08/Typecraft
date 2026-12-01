@@ -1,5 +1,7 @@
-/* /exam-practice (docs/EXAM-MODES.md). Needs shared/exam-passages.js, shared/exam-rules.js, the page kit
+/* /exam-practice (docs/EXAM-MODES.md). Needs shared/exam-rules.js, the page kit
    and js/rewards-ui.js (the certificate picture). Works signed out; a free account saves results.
+   GET  /api/exams/passages?mode= → { mode, passages: [{ id, title, text, sample, trains?, kd, words }] } (fetched when the
+        learner shows interest in a test: hover, focus or a click)
    POST /api/exams/results { id, mode, passageId, typed, seconds, path, today, category } → { saved, result, verdict, categoryIgnored? }
    The category (kept in this browser only) sets the pass line where an exam allows more mistakes for some
    categories; the server uses it for this result and never stores it.
@@ -29,6 +31,36 @@
   }
 
   const clock = (s) => { s = Math.max(0, Math.ceil(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+
+  /* ---------- the passages: from the server, one test's at a time ---------- */
+  const loaded = {}, pending = {};
+  X.usePassages((mode) => loaded[mode] || []);
+  function setOf(mode) {
+    if (loaded[mode]) return Promise.resolve(loaded[mode]);
+    if (!pending[mode]) {
+      pending[mode] = K.api('GET', '/api/exams/passages?mode=' + encodeURIComponent(mode)).then((res) => {
+        delete pending[mode];
+        if (!res.ok) throw res;
+        loaded[mode] = res.data.passages;
+        return loaded[mode];
+      });
+    }
+    return pending[mode];
+  }
+  /** Fetches the test's passages if need be, then starts it. */
+  async function open(mode, passageId, btn) {
+    if (btn) K.busy(btn, true);
+    try { await setOf(mode); } catch (res) {
+      if (btn) K.busy(btn, false);
+      return K.toast(K.errMsg(res, "We couldn't load the passages. Please try again."), 'bad');
+    }
+    if (btn) K.busy(btn, false);
+    begin(mode, passageId);
+  }
+  // fetch as soon as a test or drill is pointed at or focused, so Start is usually instant
+  const warm = (e) => { const b = e.target.closest && e.target.closest('[data-start]'); if (b) setOf(b.getAttribute('data-start')).catch(() => {}); };
+  choose.addEventListener('pointerover', warm);
+  choose.addEventListener('focusin', warm);
 
   /* ---------- choosing and starting ---------- */
   function pickPassage(mode) {
@@ -71,7 +103,7 @@
     test.hidden = true; result.hidden = true; choose.hidden = false; intro.hidden = false;
     window.scrollTo({ top: 0 });
   }
-  choose.addEventListener('click', (e) => { const b = e.target.closest('[data-start]'); if (b) begin(b.getAttribute('data-start'), b.getAttribute('data-passage')); });
+  choose.addEventListener('click', (e) => { const b = e.target.closest('[data-start]'); if (b) open(b.getAttribute('data-start'), b.getAttribute('data-passage'), b); });
 
   /* ---------- the clock ---------- */
   const limit = () => M.minutes * 60;
@@ -198,7 +230,7 @@
     input.disabled = true;
     const seconds = Math.max(1, Math.round(elapsed() * 10) / 10);
     const typed = input.value;
-    const r = X.score(M.id, P.id, typed, seconds, { optimal: true, category });
+    const r = X.score(M.id, P, typed, seconds, { optimal: true, category });
     const forBatch = batchRun;
     batchRun = false; // "Take it again" afterwards is practice
     test.hidden = true; result.hidden = false;
@@ -333,7 +365,7 @@
         K.busy(btn, false);
         if (!s.ok) { K.toast(K.errMsg(s), 'bad'); return batchTest(); }
         batchRun = true;
-        begin(t.mode, t.passageId);
+        open(t.mode, t.passageId);
       });
       body = h('div', null,
         h('p', { text: `Everyone in your batch gets the same passage. The first result you submit after starting is the one that counts${mine.starts ? `; you have opened it ${mine.starts} time${mine.starts === 1 ? '' : 's'}, and your teacher sees that` : ''}. Start before ${hm(t.closesAt)}.` }),
@@ -350,5 +382,5 @@
   history();
   batchTest();
   const want0 = K.qs('test');
-  if (want0 && X.MODES[want0]) begin(want0);
+  if (want0 && X.isTest(want0)) open(want0);
 })();

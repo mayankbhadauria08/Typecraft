@@ -7,6 +7,7 @@
 //   GET  /api/me/certificates                  signed in   every certificate (course speed certificates and passed tests) with its code
 //   PUT  /api/me/certificates/:code            signed in   { shared } stop or start sharing one
 //   GET  /api/certificates/:code               public      what a code certifies (name, result, date)
+//   GET  /api/exams/passages?mode=             public      a test's passages (or the drills'), with their counts
 //
 // The typed text is marked here and never stored. Codes are random (60 bits): a certificate can only
 // be looked up by someone the holder gave the code to.
@@ -14,8 +15,8 @@
 // Two passes (migration 0018, docs/EXAM-MODES.md §7): exam_results.passed is the pass at the general
 // (unreserved) limit, which institutes see; exam_result_marks.passed_own is the pass at the limit for the
 // learner's own category, which the learner and their certificates use. The category is never stored.
-import '../shared/exam-passages.js';
-import '../shared/exam-rules.js';
+import { countsOf } from './passages/index.js';
+import { listPassages, findPassage } from './exam-passage-store.js';
 import { HttpError, json, readJson, fieldError, nowIso, clientIp } from './http.js';
 import { requireSession, hitLimit, tooMany } from './session.js';
 import { todayOf } from './api.js';
@@ -72,8 +73,9 @@ export async function postResult(request, env) {
   if (typeof body.id !== 'string' || !/^ex-[\w-]{8,64}$/.test(body.id)) throw fieldError({ id: 'id must look like ex-… (8 to 64 letters, digits or dashes).' });
   // the tests only: drills are practice on the page and never saved
   if (!X.isTest(body.mode)) throw fieldError({ mode: 'Unknown test.' });
-  // the category only sets the pass line: it is used here and never stored
-  const res = X.score(body.mode, body.passageId, body.typed, Number(body.seconds), { path: typeof body.path === 'string' ? body.path : null, category: body.category });
+  // marked against the server's own copy of the passage; the category only sets the pass line: used here, never stored
+  const p = typeof body.passageId === 'string' ? await findPassage(env, body.mode, body.passageId) : null;
+  const res = X.score(body.mode, p || body.passageId, body.typed, Number(body.seconds), { path: typeof body.path === 'string' ? body.path : null, category: body.category });
   if (!res.ok) throw fieldError({ [res.field]: res.message });
   if (res.grossWpm > MAX_GROSS_WPM) throw new HttpError(400, 'implausible', "That result can't be right: it is faster than anyone types. Please take the test again.");
   if (!res.typedWords) throw fieldError({ typed: 'Nothing was typed.' });
@@ -280,7 +282,18 @@ export async function getCertificate(request, env, ctx, params) {
   }, NOT_READY_CHECK);
 }
 
+/* ---------------- GET /api/exams/passages?mode= (public) ---------------- */
+// The page fetches a test's passages when the learner shows interest in it (docs/EXAM-MODES.md §9).
+export async function getPassages(request, env) {
+  const mode = new URL(request.url).searchParams.get('mode') || '';
+  if (!X.isTest(mode) && mode !== 'drill') throw new HttpError(404, 'not_found', 'There is no such test.');
+  const list = await listPassages(env, mode);
+  return json({ mode, passages: list.map((p) => ({ id: p.id, title: p.title, text: p.text, sample: !!p.sample, ...(p.trains ? { trains: p.trains } : {}), ...countsOf(p) })) },
+    200, { 'Cache-Control': 'no-store' });
+}
+
 export const ROUTES = {
+  'GET /api/exams/passages': getPassages,
   'POST /api/exams/results': postResult,
   'GET /api/exams/results': getResults,
   'GET /api/me/certificates': getMyCertificates,

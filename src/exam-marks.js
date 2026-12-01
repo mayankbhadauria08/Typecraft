@@ -2,8 +2,7 @@
 // that reads exam_results: `exam_results.passed` is the pass at the general (unreserved) limit, which an
 // institute sees; `exam_result_marks.passed_own` is the pass at the limit for the learner's own category,
 // which the learner and their certificates use. The category itself is never stored.
-import '../shared/exam-passages.js';
-import '../shared/exam-rules.js';
+import './passages/index.js';
 
 const X = globalThis.TC_EXAMS;
 
