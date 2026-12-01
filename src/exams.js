@@ -10,12 +10,17 @@
 //
 // The typed text is marked here and never stored. Codes are random (60 bits): a certificate can only
 // be looked up by someone the holder gave the code to.
+//
+// Two passes (migration 0018, docs/EXAM-MODES.md §7): exam_results.passed is the pass at the general
+// (unreserved) limit, which institutes see; exam_result_marks.passed_own is the pass at the limit for the
+// learner's own category, which the learner and their certificates use. The category is never stored.
 import '../shared/exam-passages.js';
 import '../shared/exam-rules.js';
 import { HttpError, json, readJson, fieldError, nowIso, clientIp } from './http.js';
 import { requireSession, hitLimit, tooMany } from './session.js';
 import { todayOf } from './api.js';
 import { countResult } from './institute-tests.js';
+import { withMarks, OWN_PASS, MARKS_JOIN, figureOf } from './exam-marks.js';
 
 const X = globalThis.TC_EXAMS;
 export const DAILY_SAVES = 20;
@@ -46,13 +51,16 @@ async function ready(fn, message) {
 const NOT_READY_SAVE = "Saving exam results isn't switched on yet. Your result is shown, but it can't be kept.";
 const NOT_READY_CHECK = "Checking certificates isn't switched on yet.";
 
+
+/** A saved result for its owner: `passed` is the pass at their own category's limit. */
 function resultView(r, code) {
   const M = X.MODES[r.mode] || { name: r.mode, minutes: 0 };
+  const own = r.passed_own === undefined || r.passed_own === null ? r.passed : r.passed_own;
   return {
     id: r.id, mode: r.mode, modeName: M.name, minutes: M.minutes, passageId: r.passage_id, seconds: r.seconds,
     strokes: r.strokes, correctStrokes: r.correct_strokes, words: r.words, full: r.full_mistakes, half: r.half_mistakes,
-    mistakesPct: r.mistakes_pct, grossWpm: r.gross_wpm, netWpm: r.net_wpm, kdph: r.kdph, passed: !!r.passed,
-    day: r.day, createdAt: r.created_at,
+    mistakesPct: r.mistakes_pct, grossWpm: r.gross_wpm, netWpm: r.net_wpm, kdph: r.kdph, passed: !!own, passedGeneral: !!r.passed,
+    figure: figureOf(r), day: r.day, createdAt: r.created_at,
     certificate: code ? { code: showCode(code.code), shared: !!code.shared } : null,
   };
 }
@@ -62,37 +70,51 @@ export async function postResult(request, env) {
   const { user } = await requireSession(env, request);
   const body = await readJson(request, 64 * 1024);
   if (typeof body.id !== 'string' || !/^ex-[\w-]{8,64}$/.test(body.id)) throw fieldError({ id: 'id must look like ex-… (8 to 64 letters, digits or dashes).' });
-  const res = X.score(body.mode, body.passageId, body.typed, Number(body.seconds), { path: typeof body.path === 'string' ? body.path : null });
+  // the category only sets the pass line: it is used here and never stored
+  const res = X.score(body.mode, body.passageId, body.typed, Number(body.seconds), { path: typeof body.path === 'string' ? body.path : null, category: body.category });
   if (!res.ok) throw fieldError({ [res.field]: res.message });
   if (res.grossWpm > MAX_GROSS_WPM) throw new HttpError(400, 'implausible', "That result can't be right: it is faster than anyone types. Please take the test again.");
   if (!res.typedWords) throw fieldError({ typed: 'Nothing was typed.' });
   const day = todayOf(body.today);
   const DB = env.DB;
   return ready(async () => {
-    const [dup, used] = await DB.batch([
-      DB.prepare('SELECT * FROM exam_results WHERE id = ?1 AND user_id = ?2').bind(body.id, user.id),
-      DB.prepare('SELECT COUNT(*) AS n FROM exam_results WHERE user_id = ?1 AND day = ?2').bind(user.id, day),
-    ]);
     const batchTestId = typeof body.batchTestId === 'string' && body.batchTestId ? body.batchTestId : null;
-    if (dup.results[0]) {
-      return json({ saved: false, duplicate: true, result: resultView(dup.results[0]), verdict: X.verdict(res),
-        ...(batchTestId ? { batchTest: await countResult(env, user.id, batchTestId, dup.results[0]) } : {}) });
-    }
-    if (used.results[0].n >= DAILY_SAVES) throw new HttpError(429, 'daily_limit', `You've saved ${DAILY_SAVES} exam results today. Your result is shown, but it can't be kept until tomorrow.`);
-    const now = nowIso();
-    const row = {
-      id: body.id, user_id: user.id, mode: res.mode, passage_id: res.passageId, seconds: res.seconds, strokes: res.strokes,
-      correct_strokes: res.correctStrokes, words: res.words, full_mistakes: res.full, half_mistakes: res.half,
-      gross_wpm: res.grossWpm, net_wpm: res.netWpm, kdph: res.kdph, mistakes_pct: res.mistakesPct, passed: res.passed ? 1 : 0,
-      day, created_at: now,
-    };
-    const cols = Object.keys(row);
-    const ins = await DB.prepare(`INSERT INTO exam_results (${cols.join(', ')}) VALUES (${cols.map((_, i) => '?' + (i + 1)).join(', ')})
-                                  ON CONFLICT (id) DO NOTHING`).bind(...cols.map((c) => row[c])).run();
-    // the same id from another account: refuse rather than mix them up
-    if (!ins.meta || !ins.meta.changes) throw new HttpError(409, 'id_taken', 'That result was already saved. Please take the test again.');
-    return json({ saved: true, result: resultView(row), verdict: X.verdict(res), today: { date: day, used: used.results[0].n + 1, limit: DAILY_SAVES },
-      ...(batchTestId ? { batchTest: await countResult(env, user.id, batchTestId, row) } : {}) }, 201);
+    return withMarks(async (marks) => {
+      const [dup, used] = await DB.batch([
+        DB.prepare(`SELECT r.*${marks ? ', m.passed_own' : ''} FROM exam_results r ${MARKS_JOIN(marks)} WHERE r.id = ?1 AND r.user_id = ?2`).bind(body.id, user.id),
+        DB.prepare('SELECT COUNT(*) AS n FROM exam_results WHERE user_id = ?1 AND day = ?2').bind(user.id, day),
+      ]);
+      // before migration 0018 there is nowhere to keep the own pass: the result is marked at the general limit
+      const scored = marks ? res : { ...res, category: 'ur', passed: res.passedGeneral, exam: X.judge(res.mode, res, 'ur') };
+      const extra = marks ? {} : { categoryIgnored: X.usesCategory(res.mode) && res.category !== 'ur' };
+      if (dup.results[0]) {
+        return json({ saved: false, duplicate: true, result: resultView(dup.results[0]), verdict: X.verdict(scored), ...extra,
+          ...(batchTestId ? { batchTest: await countResult(env, user.id, batchTestId, dup.results[0]) } : {}) });
+      }
+      if (used.results[0].n >= DAILY_SAVES) throw new HttpError(429, 'daily_limit', `You've saved ${DAILY_SAVES} exam results today. Your result is shown, but it can't be kept until tomorrow.`);
+      const now = nowIso();
+      const row = {
+        id: body.id, user_id: user.id, mode: res.mode, passage_id: res.passageId, seconds: res.seconds, strokes: res.strokes,
+        correct_strokes: res.correctStrokes, words: res.words, full_mistakes: res.full, half_mistakes: res.half,
+        gross_wpm: res.grossWpm, net_wpm: res.netWpm, kdph: res.kdph, mistakes_pct: res.mistakesPct, passed: res.passedGeneral ? 1 : 0,
+        day, created_at: now,
+      };
+      const cols = Object.keys(row);
+      const stmts = [DB.prepare(`INSERT INTO exam_results (${cols.join(', ')}) VALUES (${cols.map((_, i) => '?' + (i + 1)).join(', ')})
+                                 ON CONFLICT (id) DO NOTHING`).bind(...cols.map((c) => row[c]))];
+      // the own pass, only for this account's own new row
+      if (marks) {
+        stmts.push(DB.prepare(`INSERT INTO exam_result_marks (result_id, passed_own, created_at)
+                               SELECT ?1, ?2, ?3 WHERE EXISTS (SELECT 1 FROM exam_results WHERE id = ?1 AND user_id = ?4) ON CONFLICT (result_id) DO NOTHING`)
+          .bind(row.id, scored.passed ? 1 : 0, now, user.id));
+      }
+      const [ins] = await DB.batch(stmts);
+      // the same id from another account: refuse rather than mix them up
+      if (!ins.meta || !ins.meta.changes) throw new HttpError(409, 'id_taken', 'That result was already saved. Please take the test again.');
+      const saved = { ...row, ...(marks ? { passed_own: scored.passed ? 1 : 0 } : {}) };
+      return json({ saved: true, result: resultView(saved), verdict: X.verdict(scored), ...extra, today: { date: day, used: used.results[0].n + 1, limit: DAILY_SAVES },
+        ...(batchTestId ? { batchTest: await countResult(env, user.id, batchTestId, row) } : {}) }, 201);
+    });
   }, NOT_READY_SAVE);
 }
 
@@ -100,11 +122,11 @@ export async function postResult(request, env) {
 export async function getResults(request, env) {
   const { user } = await requireSession(env, request);
   const DB = env.DB;
-  return ready(async () => {
+  return ready(() => withMarks(async (marks) => {
     const [rows, best, codes] = await DB.batch([
-      DB.prepare('SELECT * FROM exam_results WHERE user_id = ?1 ORDER BY created_at DESC LIMIT 30').bind(user.id),
-      DB.prepare(`SELECT mode, COUNT(*) AS n, SUM(passed) AS passed, MAX(net_wpm) AS net, MAX(kdph) AS kdph, MIN(mistakes_pct) AS pct
-                    FROM exam_results WHERE user_id = ?1 GROUP BY mode`).bind(user.id),
+      DB.prepare(`SELECT r.*${marks ? ', m.passed_own' : ''} FROM exam_results r ${MARKS_JOIN(marks)} WHERE r.user_id = ?1 ORDER BY r.created_at DESC LIMIT 30`).bind(user.id),
+      DB.prepare(`SELECT r.mode, COUNT(*) AS n, SUM(${OWN_PASS(marks)}) AS passed, MAX(r.net_wpm) AS net, MAX(r.kdph) AS kdph, MIN(r.mistakes_pct) AS pct
+                    FROM exam_results r ${MARKS_JOIN(marks)} WHERE r.user_id = ?1 GROUP BY r.mode`).bind(user.id),
       DB.prepare("SELECT code, ref, shared FROM certificate_codes WHERE user_id = ?1 AND kind = 'exam'").bind(user.id),
     ]);
     const byRef = new Map(codes.results.map((c) => [c.ref, c]));
@@ -113,7 +135,7 @@ export async function getResults(request, env) {
       best: Object.fromEntries(best.results.map((b) => [b.mode, { attempts: b.n, passed: b.passed || 0, netWpm: b.net, kdph: b.kdph, mistakesPct: b.pct }])),
       limit: DAILY_SAVES,
     });
-  }, NOT_READY_SAVE);
+  }), NOT_READY_SAVE);
 }
 
 /** The code for one certificate, made the first time it is asked for. */
@@ -137,13 +159,14 @@ export async function codeFor(env, userId, kind, ref) {
 /* ---------------- POST /api/exams/results/:id/certificate ---------------- */
 export async function postCertificate(request, env, ctx, params) {
   const { user } = await requireSession(env, request);
-  return ready(async () => {
-    const r = await env.DB.prepare('SELECT id, passed FROM exam_results WHERE id = ?1 AND user_id = ?2').bind(params.id, user.id).first();
+  return ready(() => withMarks(async (marks) => {
+    const r = await env.DB.prepare(`SELECT r.id, ${OWN_PASS(marks)} AS passed FROM exam_results r ${MARKS_JOIN(marks)} WHERE r.id = ?1 AND r.user_id = ?2`)
+      .bind(params.id, user.id).first();
     if (!r) throw new HttpError(404, 'not_found', 'There is no saved result with this ID.');
     if (!r.passed) throw new HttpError(409, 'not_passed', 'Certificates are for tests that meet the goal.');
     const c = await codeFor(env, user.id, 'exam', r.id);
     return json({ code: showCode(c.code), shared: !!c.shared });
-  }, NOT_READY_SAVE);
+  }), NOT_READY_SAVE);
 }
 
 /* ---------------- GET /api/me/certificates ---------------- */
@@ -242,7 +265,9 @@ export async function getCertificate(request, env, ctx, params) {
       const l = await DB.prepare('SELECT level, wpm, accuracy, seconds, at FROM certificates WHERE user_id = ?1 AND level = ?2').bind(c.user_id, Number(c.ref)).first();
       if (l) cert = levelView(l, c);
     } else {
-      const e = await DB.prepare('SELECT * FROM exam_results WHERE id = ?1 AND user_id = ?2 AND passed = 1').bind(c.ref, c.user_id).first();
+      // the holder's own pass: a certificate is theirs to share (it shows the figures, never a category)
+      const e = await withMarks((marks) => DB.prepare(`SELECT r.* FROM exam_results r ${MARKS_JOIN(marks)} WHERE r.id = ?1 AND r.user_id = ?2 AND ${OWN_PASS(marks)} = 1`)
+        .bind(c.ref, c.user_id).first());
       if (e) cert = examView(e, c);
     }
     if (!cert) throw new HttpError(404, 'not_found', NOT_FOUND);

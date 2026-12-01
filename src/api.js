@@ -354,6 +354,11 @@ export async function getExport(request, env) {
     try { out[t] = strip((await DB.prepare(`SELECT * FROM ${t} WHERE user_id = ?1`).bind(user.id).all()).results); }
     catch (err) { if (!/no such table/i.test(String(err && err.message))) throw err; }
   }
+  // each result's pass at the limit for the learner's own category (migration 0018)
+  try {
+    out.exam_result_marks = (await DB.prepare(`SELECT m.* FROM exam_result_marks m JOIN exam_results r ON r.id = m.result_id WHERE r.user_id = ?1`)
+      .bind(user.id).all()).results;
+  } catch (err) { if (!/no such table/i.test(String(err && err.message))) throw err; }
   // institute seats and staff roles (migration 0009): the institute and batch by name
   try {
     out.institute_seats = (await DB.prepare(`SELECT i.name AS institute, b.name AS batch, s.status, s.adult_confirmed_at, s.joined_at, s.ended_at

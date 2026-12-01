@@ -2,8 +2,9 @@ import { sellerBlock } from './legal-common.js';
 
 // its own date: exam practice and certificate checks were added on this day (docs/EXAM-MODES.md); the same day,
 // Cloudflare Web Analytics and Resend were named (problem log #9), and §5 got the exact keeping periods that the
-// nightly privacy clean-up applies (src/retention.js, docs/ADMIN-PHASE-5.md §12)
-const UPDATED = '19 November 2026';
+// nightly privacy clean-up applies (src/retention.js, docs/ADMIN-PHASE-5.md §12). 30 November 2026: the exam
+// practice category for the pass line (kept in the browser, never stored; docs/EXAM-MODES.md §7).
+const UPDATED = '30 November 2026';
 
 export const meta = {
   path: '/privacy',
@@ -24,7 +25,7 @@ export default `
       <li><b>Account details</b>: your name, email address, phone number and a securely hashed password (we never store the password itself).</li>
       <li><b>Learning data</b>: which lessons and games you completed, your speed, accuracy and errors, and per-key and letter-pair counts used by the coach. We store results and counts, not a recording of everything you type.</li>
       <li><b>Typing tests</b>: the length, speed, accuracy and error count of tests you take while signed in.</li>
-      <li><b>Exam practice</b>: for tests you save, the test, the time used, and the counts of key depressions and mistakes. What you typed is marked and then discarded, not stored.</li>
+      <li><b>Exam practice</b>: for tests you save, the test, the time used, the counts of key depressions and mistakes, and whether you met the goal. What you typed is marked and then discarded, not stored. If you choose a category for the pass line (some exams allow more mistakes for some categories), it stays in your browser: we use it to mark the result you send and never store it. Your institute sees whether you met the goal at the general (unreserved) limit, never your category.</li>
       <li><b>Institutes</b>: if you join an institute's batch with its code, which institute and batch, when you joined and left, and that you confirmed you are 18 or older. If you help run an institute, your role there and the invitations you sent or received.</li>
       <li><b>Payments</b>: the plan, amount, status, dates and the payment reference from Razorpay. Card numbers, UPI PINs and bank logins go directly to Razorpay and never reach us.</li>
       <li><b>Messages</b>: what you send through the contact form or by email, and a record of the emails we send you (type, time, delivery status).</li>

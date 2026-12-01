@@ -7,8 +7,8 @@ import { esc, icon } from '../../layout.js';
 import { faqList, faqJsonLd } from './faq-data.js';
 
 /** When the facts on these pages were last checked against the notices. */
-export const CHECKED = '2026-11-20';
-export const CHECKED_TEXT = '20 November 2026';
+export const CHECKED = '2026-11-30';
+export const CHECKED_TEXT = '30 November 2026';
 
 export const EXAM_PAGES = [
   { path: '/ssc-chsl-typing-test', name: 'SSC CHSL typing test', about: 'LDC and JSA: 35 words a minute in English, 10 minutes' },

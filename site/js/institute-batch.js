@@ -258,12 +258,14 @@
     const res = await K.api('GET', `/api/institutes/${encodeURIComponent(id)}/batches/${encodeURIComponent(bid)}/tests/${encodeURIComponent(t.id)}`);
     if (!res.ok) return K.error(box, res, () => results(t));
     const { test, rows } = res.data;
-    const measure = test.mode === 'ssc-dest' ? ['Correct key depressions', (r) => K.num(r.correctStrokes)]
-      : test.mode === 'ssc-typing' ? ['Key depressions', (r) => K.num(r.strokes)] : ['Net wpm', (r) => K.num(r.netWpm, 1)];
+    // each test's own figure (key depressions, correct key depressions, net or exam speed), worked out on the server
+    const first = rows.find((r) => r.result);
+    const measure = [first ? first.result.figure.label : 'Result', (r) => r.figure.text];
     K.mount(box, h('article', { class: 'card ins-test-results' },
       h('div', { class: 'card-head' }, h('h3', { text: `${test.modeName}: ${when(test)}` }),
         h('a', { class: 'btn btn-ghost btn-sm', href: `${testsUrl()}/${encodeURIComponent(t.id)}/results.csv`, download: '', text: 'Download CSV' })),
-      h('p', { class: 'muted', text: `${test.passageTitle}. Goal: ${test.goal}. The first result each student submitted after starting counts; "opened" counts how often they opened the passage.` }),
+      h('p', { class: 'muted', text: `${test.passageTitle}. Goal: ${test.goal}. The first result each student submitted after starting counts; "opened" counts how often they opened the passage.` +
+        (test.byCategory ? ' "Met" uses the unreserved limit for everyone, so no student\'s category is shown; a student sees their own category\'s limit.' : '') }),
       K.table([
         { label: 'Student', value: (r) => [h('strong', { text: r.name || r.email }), r.inBatch ? null : h('span', { class: 'muted', text: ' (left the batch)' })] },
         { label: '', value: (r) => K.badge(STUDENT_STATE[r.state][0], STUDENT_STATE[r.state][1]) },

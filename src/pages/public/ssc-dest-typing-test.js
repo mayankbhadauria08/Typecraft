@@ -4,6 +4,8 @@
 // DEO Grade 'A' in the departments of its para 8.1 15,000 an hour, 3,700-4,000; 15 minutes, 20 for
 // candidates eligible for a scribe; judged on correct entry; printed matter in English, which may
 // also be shown on screen), SSC's revised guidelines for evaluating typing test and DEST scripts.
+// Error limits (checked 30 Nov 2026): CHSL 2025 DEO skill test 5% unreserved, 7% every other category (final
+// result, 7 October 2026, as reported from the write-up); SSC's own CHSL 2018 write-up set the same for the DEST.
 // The practice test is shared/exam-rules.js 'ssc-dest'.
 import { icon } from '../../layout.js';
 import { factsTable, dataTable, faqSection, practiceNote, related } from './exam-seo.js';
@@ -24,7 +26,7 @@ export const faq = [
   ['How many words a minute is 8,000 key depressions an hour?',
     'About 27. Divide by 60 for a minute (133 key depressions) and by 5 for words (26.7). Over the 15 minutes of the test it comes to 2,000 key depressions. <a href="/guides/key-depressions-per-hour">Key depressions, explained</a>.'],
   ['Do mistakes count in the DEST?',
-    'Yes. The test is judged on correct entry, so a wrong word adds nothing to your count, and SSC\'s guidelines for evaluating typing test and DEST scripts list full and half mistakes. <a href="/guides/ssc-typing-test-marking">How the marking works</a>.'],
+    'Twice over. The test is judged on correct entry, so a wrong word adds nothing to your count, and SSC also sets a limit on mistakes as a share of the words, by category: for the CHSL 2025 DEO skill test 5% for unreserved candidates and 7% for every other category. SSC\'s guidelines for evaluating typing test and DEST scripts list full and half mistakes. <a href="/guides/ssc-typing-test-marking">How the marking works</a>.'],
   ['Can I use Backspace in the data entry test?',
     'Yes, you can correct mistakes while time is left. Read the instructions on screen on the day for the details, such as whether you can move back to earlier lines.'],
   ['Is the passage in English or Hindi?',
@@ -74,7 +76,7 @@ export default `
       <ul class="ticks" style="font-size:15px">
         <li>${icon('check')}<span>15 minutes, with a passage of about 2,250 key depressions on screen.</span></li>
         <li>${icon('check')}<span>Backspace works, and you can't type more words than the passage has.</span></li>
-        <li>${icon('check')}<span>It passes you at 2,000 correct key depressions: the letters and spaces of the words you typed exactly right.</span></li>
+        <li>${icon('check')}<span>It passes you at 2,000 correct key depressions (the letters and spaces of the words you typed exactly right), with mistakes within your category's limit: 5% of the words unreserved, 7% for others.</span></li>
         <li>${icon('info')}<span>It practises the 8,000-an-hour test. For 15,000 an hour, use the 15-minute <a href="/typing-test?d=900">typing test</a> and aim for 50 words a minute.</span></li>
         <li>${icon('info')}<span>On your own computer and keyboard, with passages written by TypeCraft.</span></li>
       </ul>

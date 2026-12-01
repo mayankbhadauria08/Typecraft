@@ -48,8 +48,13 @@ export default `
 
   <section class="ex-batch" id="exBatch" hidden aria-live="polite" aria-label="Your batch's scheduled test"></section>
 
-  <section class="ex-cards" id="exChoose" aria-label="Choose a test">
-    ${X.ORDER.map((id) => card(X.MODES[id])).join('')}
+  <section id="exChoose" aria-label="Choose a test">
+    <div class="ex-category">
+      <label for="exCategory">Your category</label>
+      <select id="exCategory">${X.CATEGORIES.map((c) => `<option value="${c.id}">${esc(c.name)}</option>`).join('')}</select>
+      <p class="muted">SSC allows more mistakes for every category but unreserved, so your category sets your pass line. It stays in this browser, and TypeCraft never stores it.</p>
+    </div>
+    <div class="ex-cards">${X.ORDER.map((id) => card(X.MODES[id])).join('')}</div>
   </section>
 
   <section class="ex-test" id="exTest" hidden aria-labelledby="exTestName">
@@ -79,6 +84,7 @@ export default `
     <div class="card-head"><div><span class="eyebrow">Result</span><h2 id="exResultH">Your result</h2></div><span class="badge" id="exBadge"></span></div>
     <div class="alert" id="exVerdict"></div>
     <div class="ex-stats" id="exStats"></div>
+    <details class="ex-working-wrap" id="exWorkingWrap" open hidden><summary>How this was worked out</summary><div id="exWorking"></div></details>
     <div id="exSave" aria-live="polite"></div>
     <div id="exCert"></div>
     <details class="ex-mistakes" id="exMistakesWrap"><summary id="exMistakesSum">Mistakes</summary><div id="exMistakes"></div></details>
@@ -98,6 +104,7 @@ export default `
       <p><b>Full mistake:</b> a word left out, a wrong or misspelt word, or an extra word. A word counts one full mistake at most.</p>
       <p><b>Half mistake:</b> the right word with wrong capitals or punctuation, two words run together without a space, or a space inside a word.</p>
       <p><b>Gross speed</b> is every key depression typed, divided by five, per minute. <b>Net speed</b> takes away one word a minute for each mistake. <b>Correct key depressions</b> are the letters and spaces of the words typed exactly right.</p>
+      <p><b>Passing</b> follows each exam's own rule. The SSC tests need enough key depressions in the time, with mistakes as a share of the words within a limit: for CHSL 2025 that was 7% for unreserved candidates and 10% for every other category in the typing test, and 5% and 7% in the data entry test. CPCT needs 30 net words a minute over the full 15 minutes. Every result shows how it was worked out.</p>
       <p>Your typing is lined up with the passage first, so one skipped word does not make every word after it wrong. What is left of the passage when time runs out does not count against you.</p>
     </div>
     <div class="card">

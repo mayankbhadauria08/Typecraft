@@ -22,4 +22,5 @@ export const MIGRATIONS = [
   ['0015_campaigns', 'Admin console: campaigns and notifications', ['email_campaigns', 'campaign_sends', 'site_notices'], ['email_campaigns_due', 'campaign_sends_waiting', 'campaign_sends_sent', 'site_notices_live']],
   ['0016_coupons', 'Admin console: coupons and sales', ['coupons', 'promotions', 'order_discounts'], ['coupons_code', 'promotions_live', 'order_discounts_coupon', 'order_discounts_promotion']],
   ['0017_job_runs', 'Admin console: job record', ['job_runs'], ['job_runs_recent']],
+  ['0018_exam_marks', "Exam practice: each exam's own marking", ['exam_result_marks'], []],
 ];
