@@ -2,6 +2,7 @@
 // description, canonical, Open Graph, JSON-LD; one of five layouts (site, auth,
 // account, admin, bare) around a page body. Pure functions: no I/O here.
 import '../site/site.js'; // defines globalThis.TC_ICONS (the same icons the browser uses)
+import { CONSOLE_BASE } from './console/config.js';
 
 const ICONS = globalThis.TC_ICONS || {};
 export const icon = (name) => ICONS[name] || '';
@@ -84,7 +85,7 @@ function userMenu(ctx, withTheme) {
   const u = ctx.user;
   const first = String(u.fullName || '').trim().split(/\s+/)[0] || 'Account';
   // staff: the admin console (src/console/, signed in separately there)
-  const admin = ctx.role ? `<a role="menuitem" href="/admin">${icon('shield')}<span>Admin</span></a>` : '';
+  const admin = ctx.role ? `<a role="menuitem" href="${esc(CONSOLE_BASE)}">${icon('shield')}<span>Admin</span></a>` : '';
   return `<details class="user-menu">
   <summary aria-label="Account menu for ${esc(u.fullName || u.email)}"><span class="avatar" aria-hidden="true">${esc(initials(u.fullName, u.email))}</span><span class="um-name">${esc(first)}</span>${planBadge(ctx.entitlements)}${icon('chevronDown')}</summary>
   <div class="menu" role="menu">

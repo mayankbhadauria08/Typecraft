@@ -1,8 +1,25 @@
 // Admin console settings shared by the server modules in src/console/.
 // See docs/ADMIN-CONSOLE.md.
 
-/** Where the console's pages live. Since Phase 6 the console is the admin: /console redirects here (src/site.js). */
-export const CONSOLE_BASE = '/admin';
+/**
+ * Where the console's pages live: '/admin' unless the Cloudflare secret ADMIN_PATH gives another address
+ * (docs/ADMIN-CONSOLE.md §10). The repository is public, so the real address is never written in the code.
+ * With ADMIN_PATH set, /admin, /admin.html and /console answer "page not found" like any unknown address.
+ * A live binding: useAdminPath() sets it at the start of every request and job (the env is the same for all).
+ */
+export const DEFAULT_BASE = '/admin';
+export let CONSOLE_BASE = DEFAULT_BASE;
+/** Paths the console can't take over: the site's own top-level addresses. */
+const TAKEN = /^\/(api|app|site|shared|js|css|img|fonts|account|institute|login|signup|admin|console)(\/|$)/;
+/** ADMIN_PATH cleaned: '/' + 8 to 64 lower-case letters, digits and hyphens, or null if unusable. */
+export function adminPathOf(value) {
+  const v = String(value || '').trim().replace(/\/+$/, '');
+  const p = v.startsWith('/') ? v : '/' + v;
+  return /^\/[a-z0-9-]{8,64}$/.test(p) && !TAKEN.test(p) ? p : null;
+}
+export function useAdminPath(env) { CONSOLE_BASE = adminPathOf(env && env.ADMIN_PATH) || DEFAULT_BASE; }
+/** Is the console at its own secret address (so the old ones must look like nothing)? */
+export const hiddenAddress = () => CONSOLE_BASE !== DEFAULT_BASE;
 
 // __Host- cookies: Secure, Path=/, no Domain (see src/http.js). Strict: never sent on cross-site requests.
 export const ADMIN_COOKIE = '__Host-tc_admin';
