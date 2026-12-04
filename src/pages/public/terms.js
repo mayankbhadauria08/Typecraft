@@ -1,4 +1,4 @@
-import { UPDATED, CITY, SHUTDOWN_NOTICE_DAYS, sellerBlock } from './legal-common.js';
+import { UPDATED_TERMS as UPDATED, CITY, SHUTDOWN_NOTICE_DAYS, sellerBlock } from './legal-common.js';
 
 export const meta = {
   path: '/terms',

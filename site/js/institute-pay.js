@@ -48,7 +48,7 @@
       let done = false;
       const rzp = new window.Razorpay({
         key: o.keyId, order_id: o.razorpayOrderId, amount: o.amountPaise, currency: o.currency || 'INR',
-        name: 'TypeCraft', description: o.description, prefill: o.prefill || {}, notes: { instituteOrderId: o.orderId }, theme: { color: '#0b6e63' },
+        name: 'TypeCraft Typing', description: o.description, // the Razorpay account's brand name (site/js/checkout.js) prefill: o.prefill || {}, notes: { instituteOrderId: o.orderId }, theme: { color: '#0b6e63' },
         modal: {
           ondismiss() {
             if (done) return;

@@ -145,7 +145,7 @@
       order_id: o.razorpayOrderId,
       amount: o.amountPaise,
       currency: o.currency || 'INR',
-      name: 'TypeCraft',
+      name: 'TypeCraft Typing', // the brand name on the Razorpay account (and the domain), so the payment window matches it
       description: `${o.packageName || pkg.name} plan`,
       prefill: o.prefill || {},
       notes: { orderId: o.orderId },

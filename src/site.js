@@ -6,7 +6,7 @@ import { getSession } from './session.js';
 import { roleOf } from './roles.js';
 import { entitlementsFor } from './entitlements.js';
 import { liveNotices, pickNotices, dismissedFrom, viewerOf } from './notices.js';
-import { renderPage, esc } from './layout.js';
+import { renderPage, esc, oneLine, tidyAddress } from './layout.js';
 import { PAGES as PUBLIC_PAGES } from './pages/public.js';
 import { PAGES as AUTH_PAGES } from './pages/auth.js';
 import { PAGES as ACCOUNT_PAGES } from './pages/account.js';
@@ -191,8 +191,9 @@ async function fillTokens(env, html, url) {
   return html.replace(/\{\{(\w+)\.(\w+)\}\}/g, (all, a, b) => {
     const v = vals[a] && vals[a][b];
     if (v == null || v === '') return a === 'seller' ? '—' : all;
+    const text = b === 'address' ? tidyAddress(v) : oneLine(v); // an address typed on several lines reads as one, with commas
     // owner details not filled in yet stay visible as marked placeholders
-    return /\[[^\]]+\]/.test(String(v)) ? `<span class="placeholder">${esc(v)}</span>` : esc(v);
+    return /\[[^\]]+\]/.test(text) ? `<span class="placeholder">${esc(text)}</span>` : esc(text);
   });
 }
 
@@ -276,6 +277,8 @@ async function render(env, url, page, params, who, status) {
     try { loaded = (await page.load(env, ctx)) || {}; } catch { loaded = {}; }
   }
   if (loaded.data !== undefined) ctx.data = loaded.data;
+  // the site footer says who runs TypeCraft (Settings → Business details; remembered like the rest of the settings)
+  try { ctx.seller = (await remember(env, 'settings', PUBLIC_DATA_TTL, () => loadSettings(env))).seller || null; } catch { ctx.seller = null; }
   const ld = typeof page.jsonld === 'function' ? page.jsonld(ctx, loaded) : page.jsonld;
   if (ld) ctx.jsonld = Array.isArray(ld) ? ld : [ld];
   let body = typeof page.body === 'function' ? page.body(ctx) : String(page.body || '');

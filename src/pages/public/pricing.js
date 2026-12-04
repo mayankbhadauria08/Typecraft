@@ -23,7 +23,7 @@ export default `
   <div class="plan-grid" id="plans" aria-live="polite" aria-busy="true">
     <div class="plan-card skeleton" style="min-height:420px"></div><div class="plan-card skeleton" style="min-height:420px"></div><div class="plan-card skeleton" style="min-height:420px"></div><div class="plan-card skeleton" style="min-height:420px"></div>
   </div>
-  <p class="muted" style="text-align:center;font-size:14px;margin-top:18px">Prices in Indian rupees. Buying while a plan is active adds the new period after the current one ends.</p>
+  <p class="muted" style="text-align:center;font-size:14px;margin-top:18px">Prices are in Indian rupees and include all taxes: the price you see is the price you pay. Buying while a plan is active adds the new period after the current one ends.</p>
 </div>
 
 <section class="section" aria-labelledby="compare-h">

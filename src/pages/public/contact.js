@@ -35,6 +35,13 @@ export default `
         <p>{{support.hours}}. We usually reply within {{support.replyDays}} working days; Premium and Lifetime members are answered first.</p>
       </div>
       <div class="card">
+        <span class="card-icon">${icon('user')}</span>
+        <h2 style="font-size:21px">Who runs TypeCraft</h2>
+        <p>TypeCraft is run by <b>{{seller.legalName}}</b>.</p>
+        <p>Address: {{seller.address}}</p>
+        <p>Phone: {{seller.phone}}</p>
+      </div>
+      <div class="card">
         <span class="card-icon brass">${icon('receipt')}</span>
         <h2 style="font-size:21px">Payments and refunds</h2>
         <p>Your payment history and invoices are in your account. Refund rules are in our <a href="/refund-policy">refund and cancellation policy</a>.</p>
