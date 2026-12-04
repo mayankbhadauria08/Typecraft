@@ -10,6 +10,9 @@ import { faqList, faqJsonLd } from './faq-data.js';
 export const CHECKED = '2026-11-30';
 export const CHECKED_TEXT = '30 November 2026';
 
+/** Said on every exam page and on /exam-practice: TypeCraft is nobody's official partner. */
+export const NOT_AFFILIATED = "TypeCraft is independent: it isn't connected with, or approved by, any exam body, recruitment board or government department.";
+
 export const EXAM_PAGES = [
   { path: '/ssc-chsl-typing-test', name: 'SSC CHSL typing test', about: 'LDC and JSA: 35 words a minute in English, 10 minutes' },
   { path: '/ssc-dest-typing-test', name: 'SSC DEST and DEO skill test', about: '8,000 key depressions an hour, 15 minutes' },
@@ -73,7 +76,7 @@ export function faqSection(items, heading = 'Questions') {
 
 /** The line every exam page carries: practice, not the exam's software; the notice decides. */
 export function practiceNote(notice) {
-  return `<div class="alert alert-info">${icon('info')}<div>TypeCraft's tests are practice in the style of the exam, not the exam's own software. ${notice} Facts on this page were checked on ${CHECKED_TEXT}.</div></div>`;
+  return `<div class="alert alert-info">${icon('info')}<div>TypeCraft's tests are practice in the style of the exam, not the exam's own software. ${NOT_AFFILIATED} ${notice} Facts on this page were checked on ${CHECKED_TEXT}.</div></div>`;
 }
 
 const crumbs = (ctx, trail) => ({

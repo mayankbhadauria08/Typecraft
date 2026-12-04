@@ -28,7 +28,6 @@
     const fresh = prev && prev.pricePaise ? own.filter((k) => prevKeys.indexOf(k) === -1) : own;
     const label = Object.fromEntries((p.features || []).map((f) => [f.key, f.label]));
     let items = '';
-    if (prev && prev.pricePaise) items += '<li>' + TC.icon('check') + '<span>Everything in ' + TC.esc(prev.name) + ', plus:</span></li>';
     // which lessons: always on a first card, and on the others when they differ from the card before
     const L = lessonsOf(p);
     if (L.Text && (!prev || !prev.pricePaise || lessonsOf(prev).Text !== L.Text)) items += '<li>' + TC.icon('check') + '<span>' + TC.esc(L.Text) + '</span></li>';
@@ -37,6 +36,14 @@
     const prevLim = (prev && prev.limits) || {};
     if (!prev || !prev.pricePaise || lim.dailyTests !== prevLim.dailyTests) items += '<li' + (lim.dailyTests != null ? ' class="limit"' : '') + '>' + TC.icon(lim.dailyTests != null ? 'clock' : 'check') + '<span>' + TC.esc(testsLine(lim)) + '</span></li>';
     if (!prev || !prev.pricePaise || lim.historyDays !== prevLim.historyDays) items += '<li' + (lim.historyDays != null ? ' class="limit"' : '') + '>' + TC.icon(lim.historyDays != null ? 'history' : 'check') + '<span>' + TC.esc(historyLine(lim)) + '</span></li>';
+    if (prev && prev.pricePaise) {
+      // a plan with the same features as the one before (Lifetime after Premium) differs only in how long it lasts:
+      // say that, rather than "plus:" over an empty list
+      if (!items && prev.validityDays && p.validityDays !== prev.validityDays) {
+        items = '<li>' + TC.icon('check') + '<span>' + TC.esc(p.validityDays ? p.validityDays + ' days of access, not ' + prev.validityDays : 'Access that never expires') + '</span></li>';
+      }
+      items = '<li>' + TC.icon('check') + '<span>Everything in ' + TC.esc(prev.name) + (items ? ', plus:' : '') + '</span></li>' + items;
+    }
     if (!p.pricePaise) {
       const total = 78, rest = L.all ? 0 : total - (L.count || 0), games = keys(p).indexOf('arcade.all') === -1;
       const parts = [rest && !L.all ? 'the other ' + rest + ' lesson' + (rest === 1 ? '' : 's') : null, games ? '7 arcade games' : null].filter(Boolean);

@@ -9,11 +9,16 @@ export const icon = (name) => ICONS[name] || '';
 /** Bump when site/site.css, site/site.js or a page's own scripts change in a way old cached copies would break.
  *  Every page script carries it (?v=), so the app's service worker, which serves files from its cache first,
  *  fetches the new ones (the exam practice page and the Worker must mark with the same shared/exam-rules.js). */
-export const ASSET_VERSION = '14';
+export const ASSET_VERSION = '15';
 
 export function esc(v) {
   return String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 }
+/** A setting typed on several lines (the seller's address) as one line, the lines joined with commas. */
+export const oneLine = (v) => String(v == null ? '' : v).trim().replace(/\s*,?\s*\n\s*/g, ', ');
+/** The seller's address on one line with one space after each comma ("Floor,Gali no. 1 ,Near" → "Floor, Gali no. 1, Near").
+    Only the spacing changes, never the words. */
+export const tidyAddress = (v) => oneLine(v).replace(/\s*,[\s,]*/g, ', ').replace(/,\s*$/, '');
 /** JSON safe to place inside <script type="application/…json">. */
 export function scriptJson(data) {
   return JSON.stringify(data).replace(/</g, '\\u003c').replace(/>/g, '\\u003e').replace(/&/g, '\\u0026').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
@@ -169,6 +174,17 @@ function siteHeader(ctx) {
 </div></header>`;
 }
 
+/* Who runs TypeCraft, under every site page (Razorpay's website check and India's e-commerce rules ask for the
+   seller's name, address and phone). From Settings → Business details (ctx.seller, read in src/site.js); left out
+   while the name or address still holds the first install's "[Your …]" text. */
+function sellerLine(s) {
+  if (!s || !s.legalName || /\[Your /.test(`${s.legalName} ${s.address || ''}`)) return '';
+  const parts = [`TypeCraft is run by ${esc(s.legalName)}`];
+  if (s.address) parts.push(esc(tidyAddress(s.address)));
+  if (s.phone) parts.push(`Phone: ${esc(s.phone)}`);
+  return `<p class="foot-seller">${parts.join(' · ')}</p>`;
+}
+
 function siteFooter(ctx) {
   const year = new Date().getUTCFullYear();
   return `<footer class="site-foot"><div class="container">
@@ -180,6 +196,7 @@ function siteFooter(ctx) {
     <nav aria-label="Legal"><h2 class="foot-h">Legal</h2><a href="/privacy">Privacy policy</a><a href="/terms">Terms of service</a><a href="/refund-policy">Refund &amp; cancellation</a><a href="/institute-terms">Terms for institutes</a></nav>
   </div>
   <div class="foot-base"><span>© ${year} TypeCraft</span><span>Payments are processed securely by Razorpay</span><a href="mailto:hello@typecrafttyping.com">hello@typecrafttyping.com</a></div>
+  ${sellerLine(ctx.seller)}
 </div></footer>`;
 }
 
@@ -203,7 +220,7 @@ function layoutBody(layout, ctx, body) {
     case 'auth':
       return `<header class="auth-head"><div class="container head-row">${brand('/')}<div class="head-actions">${themeButton}<a class="btn btn-ghost btn-sm" href="/">${icon('arrowLeft')}<span>Back to site</span></a></div></div></header>
 <main id="main" class="auth-main" tabindex="-1">${body}</main>
-<footer class="auth-foot"><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="/contact">Help</a></footer>`;
+<footer class="auth-foot"><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="/refund-policy">Refunds</a><a href="/contact">Help</a></footer>`;
     case 'account':
       return shellLayout(ctx, body, ctx.institute ? withInstitute(ACCOUNT_NAV) : ACCOUNT_NAV, 'Account');
     default:
@@ -213,7 +230,7 @@ function layoutBody(layout, ctx, body) {
 
 /**
  * page: { meta:{ title, description, path, layout?, noindex?, fullTitle?, ogType? }, body, scripts? }
- * ctx:  { siteUrl, path, user, entitlements, role, nonce, noindex, jsonld:[], data?, extraHead? }
+ * ctx:  { siteUrl, path, user, entitlements, role, nonce, noindex, jsonld:[], data?, extraHead?, seller? }
  */
 export function renderPage(page, ctx, body) {
   const meta = page.meta || {};

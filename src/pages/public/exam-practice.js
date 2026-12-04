@@ -1,7 +1,7 @@
 // /exam-practice — practice tests in the style of Indian government typing tests (docs/EXAM-MODES.md).
 // The tests, passages and marking are shared/exam-rules.js; the page script is site/js/exam-practice.js.
 import { icon, esc } from '../../layout.js';
-import { linkCards, EXAM_PAGES, GUIDES } from './exam-seo.js';
+import { linkCards, EXAM_PAGES, GUIDES, NOT_AFFILIATED } from './exam-seo.js';
 import '../../passages/index.js';
 
 const X = globalThis.TC_EXAMS;
@@ -42,7 +42,7 @@ export default `
     <span class="eyebrow">Exam practice</span>
     <h1>Practise for government typing tests</h1>
     <p class="lede">Full-length tests in the style of the typing tests Indian recruitment exams use, each marked the way its exam marks it: full and half mistakes, words taken off for mistakes, net speed, key depressions an hour. The screen behaves like the exam's: Backspace, a word limit, a trial round or a printed passage where the exam has one.</p>
-    <p class="muted ex-note">These are practice tests made by TypeCraft, not the exams' own software. Each exam's notice has the final word on its rules, so check yours.</p>
+    <p class="muted ex-note">These are practice tests made by TypeCraft, not the exams' own software. ${NOT_AFFILIATED} Each exam's notice has the final word on its rules, so check yours.</p>
   </header>
 
   <section class="ex-batch" id="exBatch" hidden aria-live="polite" aria-label="Your batch's scheduled test"></section>

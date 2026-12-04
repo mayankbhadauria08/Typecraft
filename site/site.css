@@ -311,6 +311,7 @@ form{margin:0}
 .site-foot nav a:hover{opacity:1;color:var(--teal)}
 .foot-base{display:flex;gap:8px 24px;flex-wrap:wrap;justify-content:space-between;border-top:1px solid var(--line);margin-top:36px;padding-top:20px;font-size:13.5px;color:var(--muted)}
 .foot-base a{color:var(--muted)}
+.foot-seller{margin:12px 0 0;font-size:13px;line-height:1.55;color:var(--muted)}
 
 /* ---------- auth layout ---------- */
 .layout-auth{display:flex;flex-direction:column;min-height:100vh}
